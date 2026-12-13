@@ -1,4 +1,12 @@
 node_modules
+dist
+coverage
+*.tsbuildinfo
 .env
-.DS_store
+.DS_Store
 .vscode
+.venv
+__pycache__
+.pytest_cache
+.ruff_cache
+.mypy_cache
