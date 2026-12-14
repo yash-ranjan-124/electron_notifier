@@ -1,9 +1,19 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "./App";
+
+const socket = vi.hoisted(() => ({ listeners: {} as Record<string, () => void> }));
+vi.mock("socket.io-client", () => ({
+  io: () => ({
+    on: (name: string, listener: () => void) => (socket.listeners[name] = listener),
+    io: { on: () => undefined },
+    disconnect: () => undefined,
+  }),
+}));
 
 type Call = { method: string; path: string; body: unknown };
 type Reply = { status?: number; body?: unknown };
@@ -18,6 +28,7 @@ const org = {
   slug: "acme",
   timezone: "Europe/London",
   default_reminder_minutes: [10080, 1440],
+  weekly_announcements: 5,
 };
 const saved = {
   id: "e1",
@@ -31,6 +42,7 @@ const saved = {
   ends_at_local: "2099-07-15T20:00:00",
   timezone: "Europe/London",
   capacity: null,
+  audience: { mode: "matching", departments: [], locations: [] },
   reminder_minutes: [10080],
   notify_at_start: false,
   status: "draft",
@@ -45,7 +57,21 @@ beforeEach(() => {
     "GET /categories": () => ({ body: [] }),
     "GET /timezones": () => ({ body: ["UTC", "Europe/London"] }),
     "GET /events/e1": () => ({ body: saved }),
+    "GET /events/audience-options": () => ({ body: { departments: ["Data"], locations: [], tags: [] } }),
+    "POST /events/audience-preview": () => ({ body: { count: 12, sample: [], unknown_tags: [] } }),
+    "GET /events/e1/activity": () => ({
+      body: {
+        announced: 12,
+        responses: { going: 1, interested: 2, declined: 0 },
+        deliveries: {
+          email: { sent: 10, pending: 2, skipped: 0, failed: 0 },
+          push: { sent: 0, pending: 0, skipped: 0, failed: 0 },
+        },
+      },
+    }),
+    "GET /me/notifications": () => ({ body: { items: [], total: 0, unread: 0 } }),
   };
+  localStorage.clear();
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const path = url.replace("/api/v1", "");
     const body = init.body ? JSON.parse(init.body as string) : null;
@@ -67,11 +93,13 @@ afterEach(() => {
 function open(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <App />
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <StrictMode>
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[path]}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </StrictMode>,
   );
 }
 
@@ -124,7 +152,7 @@ test("a new event starts from the organization's defaults and is saved as a draf
   type(/^Tags/, "Python, , Community ");
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
   expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
-  expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({
+  expect(calls.find((call) => call.path === "/events")?.body).toMatchObject({
     title: "Python meetup",
     starts_at_local: "2099-07-15T18:00",
     timezone: "Europe/London",
@@ -136,7 +164,7 @@ test("a new event starts from the organization's defaults and is saved as a draf
 test("unsaved changes block publishing, and edits send the version", async () => {
   routes["PUT /events/e1"] = () => ({ body: { ...saved, title: "Renamed", version: 4 } });
   routes["POST /events/e1/publish"] = () => ({ body: { ...saved, status: "published", version: 5 } });
-  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   open("/admin/events/e1");
   const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
   await screen.findByRole("heading", { name: "Python meetup" });
@@ -146,6 +174,9 @@ test("unsaved changes block publishing, and edits send the version", async () =>
   await screen.findByRole("heading", { name: "Renamed" });
   fireEvent.click(button("Publish"));
   expect(await screen.findByRole("button", { name: "Cancel event" })).toBeTruthy();
+  expect(confirm.mock.calls[0]?.[0]).toContain("notify 12 people");
+  expect(await screen.findByText("10 sent, 2 waiting")).toBeTruthy();
+  expect(screen.getByText(/announcement has already gone out/)).toBeTruthy();
   expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({ version: 3 });
   expect(calls.find((call) => call.path.endsWith("/publish"))?.body).toEqual({ version: 4 });
 });
@@ -165,11 +196,126 @@ test("a conflicting edit keeps the typed text until the user reloads", async () 
   );
 });
 
-test("employees do not see the admin area", async () => {
+const mine = {
+  id: "e1",
+  title: "Python meetup",
+  description: "Talks",
+  category: null,
+  tags: ["Python"],
+  venue: "Room 4",
+  online_url: null,
+  starts_at: "2099-07-15T17:00:00Z",
+  ends_at: "2099-07-15T19:00:00Z",
+  starts_at_local: "2099-07-15T18:00:00",
+  ends_at_local: "2099-07-15T20:00:00",
+  timezone: "Europe/London",
+  status: "published",
+  places_left: 1,
+  response: null as string | null,
+  matching_tags: ["Python"],
+};
+
+test("employees see their events instead of the admin area", async () => {
   routes["GET /auth/me"] = () => ({ body: { ...me, role: "employee" } });
+  routes["GET /me/events"] = () => ({ body: { items: [mine], total: 1 } });
   open("/admin/events");
-  expect(await screen.findByText(/Your events will appear here/)).toBeTruthy();
+  expect(await screen.findByText("Matches your profile: Python")).toBeTruthy();
   expect(screen.queryByText("New event")).toBeNull();
+  expect(screen.queryByText("Manage events")).toBeNull();
+});
+
+test("responding, and withdrawing the response", async () => {
+  routes["GET /me/events/e1"] = () => ({ body: mine });
+  routes["PUT /me/events/e1/response"] = ({ body }) => ({
+    body: { ...mine, response: (body as { response: string | null }).response, places_left: 0 },
+  });
+  open("/events/e1");
+  const going = () => screen.getByRole<HTMLButtonElement>("button", { name: "Going" });
+  await screen.findByRole("heading", { name: "Python meetup" });
+  fireEvent.click(going());
+  await waitFor(() => expect(going().getAttribute("aria-pressed")).toBe("true"));
+  expect(going().disabled).toBe(false); // full, but this person has a place
+  fireEvent.click(going());
+  await waitFor(() => expect(going().getAttribute("aria-pressed")).toBe("false"));
+  expect(going().disabled).toBe(true);
+  expect(calls.filter((call) => call.method === "PUT").map((call) => call.body)).toEqual([
+    { response: "going" },
+    { response: null },
+  ]);
+});
+
+test("a link from an email leads to its event after signing in", async () => {
+  let signedIn = false;
+  routes["GET /auth/me"] = () => (signedIn ? { body: me } : { status: 401, body: {} });
+  routes["POST /auth/refresh"] = () => ({ status: 401, body: {} });
+  routes["GET /me/events/e1"] = () => ({ body: mine });
+  routes["POST /auth/login"] = () => {
+    signedIn = true;
+    return { status: 204 };
+  };
+  open("/events/e1?org=acme");
+  await screen.findByRole("heading", { name: "Sign in" });
+  expect(screen.getByLabelText<HTMLInputElement>(/Organization/).value).toBe("acme");
+  type(/Email/, "a@example.com");
+  type(/Password/, "secret");
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("heading", { name: "Python meetup" })).toBeTruthy();
+});
+
+test("a live signal updates the unread count", async () => {
+  let unread = 0;
+  routes["GET /me/notifications"] = () => ({ body: { items: [], total: 0, unread } });
+  open("/notifications");
+  await screen.findByText(/Nothing yet/);
+  expect(screen.queryByText("unread", { exact: false })).toBeNull();
+  unread = 3;
+  socket.listeners["changed"]?.();
+  expect((await screen.findByRole("link", { name: /Notifications/ })).textContent).toBeTruthy();
+  await waitFor(() =>
+    expect(screen.getByRole("link", { name: /Notifications/ }).textContent).toContain("3 unread"),
+  );
+});
+
+test("switching off a kind of email", async () => {
+  const preferences = {
+    email_off: [],
+    push_off: [],
+    muted_tags: [],
+    muted: [],
+    quiet_start: null,
+    quiet_end: null,
+  };
+  const python = { id: "t1", kind: "skill", name: "Python" };
+  routes["GET /me/profile"] = () => ({
+    body: { timezone: "Europe/London", workday_tags: [python], interests: [], suggestions: [] },
+  });
+  routes["GET /me/preferences"] = () => ({ body: preferences });
+  routes["PUT /me/preferences"] = ({ body }) => ({ body });
+  open("/preferences");
+  fireEvent.click(await screen.findByLabelText("Reminders of events you said yes to by email"));
+  fireEvent.click(screen.getByLabelText("Python"));
+  fireEvent.click(screen.getByLabelText(/quiet hours/));
+  fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+  expect(await screen.findByText("Settings saved.")).toBeTruthy();
+  expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
+    email_off: ["reminders"],
+    push_off: [],
+    muted_tags: ["t1"],
+    quiet_start: "20:00",
+    quiet_end: "08:00",
+  });
+  expect(screen.getByText(/cannot receive push messages/)).toBeTruthy(); // jsdom has no push
+});
+
+test("unsubscribing needs a click but no sign-in", async () => {
+  routes["GET /unsubscribe/tok"] = () => ({ body: { organization: "Acme", topic: "reminders" } });
+  routes["POST /unsubscribe/tok"] = () => ({ status: 204 });
+  open("/unsubscribe#tok");
+  const button = await screen.findByRole("button", { name: "Stop emails about reminders" });
+  expect(calls.some((call) => call.method === "POST")).toBe(false);
+  fireEvent.click(button);
+  expect(await screen.findByText(/^Done/)).toBeTruthy();
+  expect(calls.some((call) => call.path === "/auth/me")).toBe(false);
 });
 
 const connection = {

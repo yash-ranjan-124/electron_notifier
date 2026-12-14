@@ -1,6 +1,13 @@
 from app.models.audit import AuditLog
-from app.models.event import Event, EventCategory
+from app.models.event import Event, EventCategory, EventResponse
 from app.models.job import Job
+from app.models.notification import (
+    Delivery,
+    EngagementEvent,
+    Notification,
+    Preferences,
+    PushSubscription,
+)
 from app.models.organization import Organization
 from app.models.tag import Tag
 from app.models.user import EmailToken, Session, User
@@ -13,6 +20,12 @@ DOCUMENT_MODELS = [
     EmailToken,
     EventCategory,
     Event,
+    EventResponse,
+    Notification,
+    Delivery,
+    Preferences,
+    PushSubscription,
+    EngagementEvent,
     AuditLog,
     Job,
     Tag,

@@ -5,15 +5,34 @@ from beanie import PydanticObjectId
 from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, Field, HttpUrl, NaiveDatetime, StringConstraints, model_validator
 
-from app.api.deps import EventManagerDep
+from app.api.deps import EventManagerDep, ResourcesDep
 from app.api.types import Name, ReminderMinutes, Timezone
-from app.models.event import Event, EventStatus
+from app.models.event import Audience, Event, EventResponse, EventStatus, Response
+from app.models.notification import (
+    Channel,
+    Delivery,
+    DeliveryStatus,
+    MessageType,
+    Notification,
+)
+from app.models.tag import Tag
+from app.models.user import User
 from app.services import events
+from app.services.audience import Matcher, matching_people
 
 router = APIRouter(prefix="/events", tags=["events"])
 
-Tag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+SAMPLE_SIZE = 10
+
+TagName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 Venue = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+
+Place = Annotated[str, StringConstraints(max_length=200)]
+
+
+class AudienceIn(Audience):
+    departments: list[Place] = Field(default=[], max_length=100)
+    locations: list[Place] = Field(default=[], max_length=100)
 
 
 class EventIn(BaseModel):
@@ -22,7 +41,8 @@ class EventIn(BaseModel):
     title: Name
     description: str = Field(default="", max_length=10_000)
     category_id: PydanticObjectId | None = None
-    tags: list[Tag] = Field(default=[], max_length=30)
+    tags: list[TagName] = Field(default=[], max_length=30)
+    audience: AudienceIn = Field(default_factory=AudienceIn)
     venue: Venue | None = None
     online_url: HttpUrl | None = None
     starts_at_local: NaiveDatetime
@@ -79,6 +99,7 @@ class EventOut(BaseModel):
     ends_at_local: datetime
     timezone: str
     capacity: int | None
+    audience: Audience
     reminder_minutes: list[int]
     notify_at_start: bool
     status: EventStatus
@@ -112,6 +133,59 @@ async def create(body: EventIn, tenant: EventManagerDep) -> EventOut:
     return _out(await events.create_event(tenant, body.fields()))
 
 
+class AudienceOptions(BaseModel):
+    departments: list[str]
+    locations: list[str]
+    tags: list[str]
+
+
+@router.get("/audience-options")
+async def audience_options(tenant: EventManagerDep) -> AudienceOptions:
+    """Values the organization's people have, to choose from in the editor."""
+    people = {"org_id": tenant.org_id, "active": True}
+    users = User.get_pymongo_collection()
+    departments, locations = [
+        sorted(value for value in await users.distinct(name, people) if value)
+        for name in ("department", "location")
+    ]
+    tags = {tag.name for tag in await tenant.find(Tag).to_list()}
+    return AudienceOptions(
+        departments=departments, locations=locations, tags=sorted(tags, key=str.casefold)
+    )
+
+
+class AudiencePreviewIn(BaseModel):
+    tags: list[TagName] = Field(default=[], max_length=30)
+    audience: AudienceIn
+
+
+class PreviewPerson(BaseModel):
+    name: str
+    department: str | None
+    tags: list[str]
+
+
+class AudiencePreview(BaseModel):
+    count: int
+    sample: list[PreviewPerson]
+    unknown_tags: list[str]  # nobody in the organization has these
+
+
+@router.post("/audience-preview")
+async def audience_preview(body: AudiencePreviewIn, tenant: EventManagerDep) -> AudiencePreview:
+    """Who would be told about an event, using the same rules as publishing."""
+    matcher = await Matcher.load(tenant.org_id, body.tags, body.audience)
+    result = AudiencePreview(count=0, sample=[], unknown_tags=matcher.unknown)
+    async for batch in matching_people(tenant.org_id, matcher):
+        for person in batch[: SAMPLE_SIZE - len(result.sample)]:
+            user = person.user
+            result.sample.append(
+                PreviewPerson(name=user.name, department=user.department, tags=person.tags)
+            )
+        result.count += len(batch)
+    return result
+
+
 @router.get("/{event_id}")
 async def read(event_id: PydanticObjectId, tenant: EventManagerDep) -> EventOut:
     return _out(await tenant.get(Event, event_id))
@@ -119,9 +193,15 @@ async def read(event_id: PydanticObjectId, tenant: EventManagerDep) -> EventOut:
 
 @router.put("/{event_id}")
 async def update(
-    event_id: PydanticObjectId, body: EventUpdate, tenant: EventManagerDep
+    event_id: PydanticObjectId,
+    body: EventUpdate,
+    tenant: EventManagerDep,
+    resources: ResourcesDep,
 ) -> EventOut:
-    return _out(await events.update_event(tenant, event_id, body.version, body.fields()))
+    event = await events.update_event(
+        resources.mongo, tenant, event_id, body.version, body.fields()
+    )
+    return _out(event)
 
 
 @router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -130,10 +210,43 @@ async def delete(event_id: PydanticObjectId, tenant: EventManagerDep) -> None:
 
 
 @router.post("/{event_id}/publish")
-async def publish(event_id: PydanticObjectId, body: VersionIn, tenant: EventManagerDep) -> EventOut:
-    return _out(await events.publish_event(tenant, event_id, body.version))
+async def publish(
+    event_id: PydanticObjectId, body: VersionIn, tenant: EventManagerDep, resources: ResourcesDep
+) -> EventOut:
+    return _out(await events.publish_event(resources.mongo, tenant, event_id, body.version))
 
 
 @router.post("/{event_id}/cancel")
-async def cancel(event_id: PydanticObjectId, body: VersionIn, tenant: EventManagerDep) -> EventOut:
-    return _out(await events.cancel_event(tenant, event_id, body.version))
+async def cancel(
+    event_id: PydanticObjectId, body: VersionIn, tenant: EventManagerDep, resources: ResourcesDep
+) -> EventOut:
+    return _out(await events.cancel_event(resources.mongo, tenant, event_id, body.version))
+
+
+class Activity(BaseModel):
+    announced: int  # people told that the event exists
+    responses: dict[Response, int]
+    deliveries: dict[Channel, dict[DeliveryStatus, int]]
+
+
+@router.get("/{event_id}/activity")
+async def activity(event_id: PydanticObjectId, tenant: EventManagerDep) -> Activity:
+    """Who was told and how they answered, in numbers."""
+    event = await tenant.get(Event, event_id)
+    match = {"$match": {"event_id": event.oid}}
+    answers = await EventResponse.get_pymongo_collection().aggregate(
+        [match, {"$group": {"_id": "$response", "count": {"$sum": 1}}}]
+    )
+    responses = dict.fromkeys(Response, 0)
+    async for row in answers:
+        responses[Response(row["_id"])] = row["count"]
+    group = {"_id": {"channel": "$channel", "status": "$status"}, "count": {"$sum": 1}}
+    sent = await Delivery.get_pymongo_collection().aggregate([match, {"$group": group}])
+    deliveries = {channel: dict.fromkeys(DeliveryStatus, 0) for channel in Channel}
+    async for row in sent:
+        key = row["_id"]
+        deliveries[Channel(key["channel"])][DeliveryStatus(key["status"])] = row["count"]
+    announced = await tenant.find(
+        Notification, {"event_id": event.oid, "type": MessageType.ANNOUNCEMENT}
+    ).count()
+    return Activity(announced=announced, responses=responses, deliveries=deliveries)

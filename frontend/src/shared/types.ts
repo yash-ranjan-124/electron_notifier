@@ -8,6 +8,7 @@ export type Organization = {
   slug: string;
   timezone: string;
   default_reminder_minutes: number[];
+  weekly_announcements: number;
 };
 
 export type Person = {
@@ -55,6 +56,26 @@ export type Category = { id: string; name: string };
 
 export type EventStatus = "draft" | "published" | "completed" | "cancelled";
 
+export type Audience = {
+  mode: "matching" | "everyone";
+  departments: string[];
+  locations: string[];
+};
+
+export type AudienceOptions = { departments: string[]; locations: string[]; tags: string[] };
+
+export type AudiencePreview = {
+  count: number;
+  sample: { name: string; department: string | null; tags: string[] }[];
+  unknown_tags: string[];
+};
+
+export type Activity = {
+  announced: number;
+  responses: Record<Response, number>;
+  deliveries: Record<"email" | "push", Record<"pending" | "sent" | "skipped" | "failed", number>>;
+};
+
 export type EventFields = {
   title: string;
   description: string;
@@ -67,6 +88,7 @@ export type EventFields = {
   ends_at_local: string;
   timezone: string;
   capacity: number | null;
+  audience: Audience;
   reminder_minutes: number[];
   notify_at_start: boolean;
 };
@@ -74,3 +96,58 @@ export type EventFields = {
 export type Event = EventFields & { id: string; status: EventStatus; version: number };
 
 export type EventPage = { items: Event[]; total: number };
+
+export type Response = "interested" | "going" | "declined";
+
+export type MyEvent = {
+  id: string;
+  title: string;
+  description: string;
+  category: string | null;
+  tags: string[];
+  venue: string | null;
+  online_url: string | null;
+  starts_at: string;
+  ends_at: string;
+  starts_at_local: string;
+  ends_at_local: string;
+  timezone: string;
+  status: EventStatus;
+  places_left: number | null;
+  response: Response | null;
+  matching_tags: string[];
+};
+
+export type MyEventPage = { items: MyEvent[]; total: number };
+
+export type Notification = {
+  id: string;
+  event_id: string;
+  title: string;
+  body: string;
+  reason: string;
+  created_at: string;
+  read: boolean;
+};
+
+export type NotificationPage = { items: Notification[]; total: number; unread: number };
+
+export type ProfileTag = { id: string; kind: TagKind; name: string };
+
+export type Profile = {
+  timezone: string;
+  workday_tags: ProfileTag[];
+  interests: ProfileTag[];
+  suggestions: string[];
+};
+
+export type Topic = "announcements" | "reminders" | "updates";
+
+export type Preferences = {
+  email_off: Topic[];
+  push_off: Topic[];
+  muted_tags: string[];
+  muted: { id: string; name: string }[];
+  quiet_start: string | null;
+  quiet_end: string | null;
+};

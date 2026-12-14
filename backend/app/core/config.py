@@ -5,6 +5,7 @@ from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_SECRET = "development-only-secret-do-not-deploy"  # noqa: S105
+DEV_VAPID_KEY = "ZGV2ZWxvcG1lbnQtb25seS12YXBpZC1rZXktMDAwMDA"  # noqa: S105
 
 
 class Settings(BaseSettings):
@@ -31,6 +32,17 @@ class Settings(BaseSettings):
     # Allowed over plain http outside production, for the mock server.
     workday_mock_hosts: list[str] = ["localhost", "127.0.0.1", "mock-workday"]
 
+    # Identifies us to browser push services. Empty switches push off. Changing it ends every
+    # existing push subscription. Create one with: python -m app.cli generate-keys
+    vapid_private_key: SecretStr = SecretStr(DEV_VAPID_KEY)
+    vapid_contact: str = "mailto:events@example.com"
+    push_domains: list[str] = [
+        "fcm.googleapis.com",
+        "push.services.mozilla.com",
+        "notify.windows.com",
+        "push.apple.com",
+    ]
+
     access_token_minutes: int = 15
     session_days: int = 14
 
@@ -50,6 +62,8 @@ class Settings(BaseSettings):
                 raise ValueError(f"{name} must be at least 32 characters")
             if self.is_production and value == DEV_SECRET:
                 raise ValueError(f"Set {name} to a private random value in production")
+        if self.is_production and self.vapid_private_key.get_secret_value() == DEV_VAPID_KEY:
+            raise ValueError("Set VAPID_PRIVATE_KEY, or leave it empty to switch push off")
         return self
 
 

@@ -2,7 +2,7 @@
 
 Matches employees to company events using their Workday skills, interests and groups, then notifies them by email, in-app message and browser push.
 
-**Status:** Phase 2 of the [implementation plan](docs/PLAN.md). Organizations, sign-in, event management and Workday sync work. Notifications do not exist yet, so publishing an event tells nobody. The sync has only been tested against the mock Workday.
+**Status:** Phase 3 of the [implementation plan](docs/PLAN.md), the first usable version. Publishing an event tells matching employees by email, in the app and by browser push. People who answer Going or Interested get reminders and hear about changes. Attendance, analytics and AI recommendations are not built yet. The Workday sync has only been tested against the mock server.
 
 ## Run everything
 
@@ -24,9 +24,11 @@ To load 500 sample employees, open **Workday** and connect the mock server:
 | Client ID, client secret, refresh token | `mock-client`, `mock-secret`, `mock-refresh-token` |
 | Fetch changes every day | On |
 
+Then create an event with the tag `Python` and publish it. The emails arrive in Mailpit (http://localhost:8025). To see an employee's side, open a link from one of those emails in a private window and ask for a sign-in link. Push does not work in private windows; switch it on under **My events → Interests and settings** in a normal one.
+
 Use `localhost` instead of `mock-workday` when you run the API outside Docker. To connect a real tenant, see [docs/workday-setup.md](docs/workday-setup.md).
 
-Outside development, set `ENVIRONMENT=production`, a private `SECRET_KEY` and private `ENCRYPTION_KEYS`, then create the first administrator with `python -m app.cli create-platform-admin`.
+Outside development, set `ENVIRONMENT=production`, `APP_URL` to the public HTTPS address (browsers allow push only over HTTPS), and the keys printed by `python -m app.cli generate-keys`. Then create the first administrator with `python -m app.cli create-platform-admin`.
 
 | Service | Address |
 |---|---|

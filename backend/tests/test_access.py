@@ -1,9 +1,12 @@
 """Roles, and isolation between organizations."""
 
 import pytest
+from beanie import PydanticObjectId
 from fastapi import FastAPI
 
 from app.api.types import TIMEZONES
+from app.models.event import Event, EventResponse
+from app.models.notification import MessageType, Notification
 from app.models.organization import Organization
 from app.models.tag import Tag, TagKind
 from app.models.user import Role, User
@@ -29,6 +32,7 @@ PUBLIC = {
     "/api/v1/auth/verify",
     "/api/v1/auth/set-password",
     "/api/v1/auth/refresh",
+    "/api/v1/unsubscribe/{token}",
 }
 
 
@@ -61,18 +65,37 @@ async def test_other_organizations_documents_are_not_found(
     user = await make_user(acme, Role.EMPLOYEE, "emp@example.com")
     tag = Tag(org_id=acme.organization.oid, kind=TagKind.SKILL, name="Python", keys=["python"])
     await tag.insert()
+    notification = Notification(
+        org_id=acme.organization.oid,
+        user_id=acme.admin.oid,
+        event_id=PydanticObjectId(event["id"]),
+        type=MessageType.ANNOUNCEMENT,
+        occurrence="",
+        dedupe_key="one",
+    )
+    await notification.insert()
+    await Event.find_all().update({"$set": {"status": "published"}})
+    event = (await admin.get(f"/events/{event['id']}")).json()
     requests: dict[tuple[str, str], tuple[str, object]] = {
         ("GET", "/events/{event_id}"): (event["id"], None),
         ("PUT", "/events/{event_id}"): (event["id"], event_body(version=1)),
         ("DELETE", "/events/{event_id}"): (event["id"], None),
         ("POST", "/events/{event_id}/publish"): (event["id"], {"version": 1}),
         ("POST", "/events/{event_id}/cancel"): (event["id"], {"version": 1}),
+        ("GET", "/events/{event_id}/activity"): (event["id"], None),
+        ("GET", "/me/events/{event_id}"): (event["id"], None),
+        ("PUT", "/me/events/{event_id}/response"): (event["id"], {"response": "going"}),
+        ("POST", "/me/notifications/{notification_id}/read"): (str(notification.id), None),
         ("PUT", "/categories/{category_id}"): (category["id"], {"name": "Mine"}),
         ("DELETE", "/categories/{category_id}"): (category["id"], None),
         ("PUT", "/tags/{tag_id}"): (str(tag.id), {"name": "Mine"}),
         ("PUT", "/users/{user_id}"): (str(user.id), {"role": "org_admin", "active": True}),
     }
-    with_ids = {(m, p.removeprefix("/api/v1")) for m, p in operations(running_app) if "{" in p}
+    with_ids = {
+        (m, p.removeprefix("/api/v1"))
+        for m, p in operations(running_app)
+        if "{" in p and p not in PUBLIC
+    }
     assert requests.keys() == with_ids, "add new endpoints that take an id to this test"
 
     for (method, path), (target, body) in requests.items():
@@ -83,6 +106,9 @@ async def test_other_organizations_documents_are_not_found(
     assert (await admin.get(f"/events/{event['id']}")).json() == event
     assert (await rival.get("/events")).json() == {"items": [], "total": 0}
     assert (await rival.get("/categories")).json() == []
+    assert (await rival.get("/me/events", params={"view": "all"})).json()["total"] == 0
+    assert (await rival.get("/me/notifications")).json()["total"] == 0
+    assert await EventResponse.count() == 0
     assert (await rival.get("/users")).json()["total"] == 1
     # Nor can another organization's category be attached to an event.
     response = await rival.post("/events", json=event_body(category_id=category["id"]))
@@ -95,6 +121,7 @@ async def test_roles(running_app: FastAPI, acme: Org) -> None:
     employee = await sign_in(running_app, acme, "emp@example.com")
     manager = await sign_in(running_app, acme, "manager@example.com")
     assert (await employee.get("/events")).status_code == 403
+    assert (await employee.get("/me/events")).status_code == 200
     assert (await manager.get("/events")).status_code == 200
     assert (await manager.get("/users")).status_code == 403
     assert (await manager.put("/org", json={})).status_code == 403
@@ -158,6 +185,7 @@ async def test_organization_settings(admin: Browser) -> None:
         "name": "Acme Ltd",
         "timezone": "Asia/Kolkata",
         "default_reminder_minutes": [60, 1440, 60],
+        "weekly_announcements": 3,
     }
     saved = (await admin.put("/org", json=body)).json()
     assert saved["default_reminder_minutes"] == [1440, 60]

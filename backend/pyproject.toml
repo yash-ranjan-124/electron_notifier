@@ -14,6 +14,7 @@ dependencies = [
   "pydantic-settings",
   "pyjwt>=2.15.1",
   "pymongo",
+  "python-socketio>=5.19.1",
   "redis",
   "tzdata>=2026.6",
   "uvicorn[standard]",
@@ -53,5 +54,5 @@ strict = true
 packages = ["app"]
 
 [[tool.mypy.overrides]]
-module = "ijson"
+module = ["ijson", "socketio"]
 ignore_missing_imports = true

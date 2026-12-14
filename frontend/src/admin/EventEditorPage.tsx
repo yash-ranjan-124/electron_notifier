@@ -4,8 +4,16 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { request } from "../shared/api";
 import { Reminders } from "../shared/Reminders";
-import type { Category, Event, EventFields, Organization } from "../shared/types";
+import type {
+  AudiencePreview,
+  Category,
+  Event,
+  EventFields,
+  Organization,
+} from "../shared/types";
 import { Button, ErrorNote, Field, StatusBadge, TimezoneSelect, inputClass } from "../shared/ui";
+import { ActivitySummary } from "./ActivitySummary";
+import { AudienceFields, countPeople } from "./AudienceFields";
 
 function toFields(event: Event): EventFields {
   const { id: _id, status: _status, version: _version, ...fields } = event;
@@ -29,6 +37,7 @@ function emptyFields(org: Organization): EventFields {
     ends_at_local: "",
     timezone: org.timezone,
     capacity: null,
+    audience: { mode: "matching", departments: [], locations: [] },
     reminder_minutes: org.default_reminder_minutes,
     notify_at_start: false,
   };
@@ -74,8 +83,7 @@ export function EventEditorPage() {
 type Action = "save" | "publish" | "cancel" | "delete";
 
 const CONFIRM: Partial<Record<Action, string>> = {
-  publish: "Publish this event? Notifications are not connected yet, so nobody will be told.",
-  cancel: "Cancel this event? This cannot be undone.",
+  cancel: "Cancel this event? Everyone who is interested or going will be told. This cannot be undone.",
   delete: "Delete this draft? This cannot be undone.",
 };
 
@@ -96,21 +104,20 @@ export function EventForm({
   const [tags, setTags] = useState(initial.tags.join(", "));
   const [dirty, setDirty] = useState(false);
 
+  const tagList = tags.split(",").map((tag) => tag.trim()).filter(Boolean);
+
   function set<K extends keyof EventFields>(name: K, value: EventFields[K]) {
     setFields((current) => ({ ...current, [name]: value }));
     setDirty(true);
   }
 
   const run = useMutation({
-    mutationFn: (action: Action) => {
+    mutationFn: async (action: Action) => {
       const url = event ? `/events/${event.id}` : "/events";
       const version = event?.version;
       if (action === "delete") return request<null>("DELETE", url);
       if (action !== "save") return request<Event>("POST", `${url}/${action}`, { version });
-      const body = {
-        ...fields,
-        tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean),
-      };
+      const body = { ...fields, tags: tagList };
       return event
         ? request<Event>("PUT", url, { ...body, version })
         : request<Event>("POST", url, body);
@@ -125,6 +132,23 @@ export function EventForm({
       if (!event) navigate(`/admin/events/${saved.id}`, { replace: true });
     },
   });
+
+  // Counting first lets the question say how many people are about to be told.
+  const preview = useMutation({
+    mutationFn: () =>
+      request<AudiencePreview>("POST", "/events/audience-preview", {
+        tags: tagList,
+        audience: fields.audience,
+      }),
+    onSuccess: ({ count }) => {
+      const question =
+        count === 0
+          ? "Nobody matches this event, so nobody will be told. Publish anyway?"
+          : `Publish this event and notify ${countPeople(count)}?`;
+      if (window.confirm(question)) run.mutate("publish");
+    },
+  });
+  const busy = run.isPending || preview.isPending;
 
   function start(action: Action) {
     const question = CONFIRM[action];
@@ -142,6 +166,7 @@ export function EventForm({
         <h1 className="text-2xl font-semibold">{event ? event.title : "New event"}</h1>
         {event && <StatusBadge status={event.status} />}
       </div>
+      {event && event.status !== "draft" && <ActivitySummary eventId={event.id} />}
       <form
         className="space-y-5 rounded-lg border border-slate-200 bg-white p-6"
         onSubmit={(submitted) => {
@@ -244,6 +269,12 @@ export function EventForm({
               }}
             />
           </Field>
+          <AudienceFields
+            value={fields.audience}
+            tags={tagList}
+            announced={event !== null && event.status !== "draft"}
+            onChange={(value) => set("audience", value)}
+          />
           <Reminders
             value={fields.reminder_minutes}
             onChange={(value) => set("reminder_minutes", value)}
@@ -258,7 +289,7 @@ export function EventForm({
           </label>
         </fieldset>
 
-        <ErrorNote error={run.error} />
+        <ErrorNote error={run.error ?? preview.error} />
         {event && run.error && (
           <Button look="secondary" onClick={onReload}>
             Discard my changes and reload
@@ -266,19 +297,19 @@ export function EventForm({
         )}
         {editable && (
           <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
-            <Button type="submit" disabled={run.isPending || (event !== null && !dirty)}>
+            <Button type="submit" disabled={busy || (event !== null && !dirty)}>
               {event ? "Save changes" : "Save draft"}
             </Button>
             {event?.status === "draft" && (
               <>
                 <Button
                   look="secondary"
-                  disabled={run.isPending || dirty}
-                  onClick={() => start("publish")}
+                  disabled={busy || dirty}
+                  onClick={() => preview.mutate()}
                 >
                   Publish
                 </Button>
-                <Button look="danger" disabled={run.isPending} onClick={() => start("delete")}>
+                <Button look="danger" disabled={busy} onClick={() => start("delete")}>
                   Delete draft
                 </Button>
               </>
@@ -286,7 +317,7 @@ export function EventForm({
             {event?.status === "published" && (
               <Button
                 look="danger"
-                disabled={run.isPending || dirty}
+                disabled={busy || dirty}
                 onClick={() => start("cancel")}
               >
                 Cancel event

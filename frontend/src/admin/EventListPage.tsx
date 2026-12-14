@@ -3,18 +3,9 @@ import { Link, useSearchParams } from "react-router";
 
 import { request } from "../shared/api";
 import type { EventPage } from "../shared/types";
-import { ErrorNote, Pager, StatusBadge, inputClass } from "../shared/ui";
+import { ErrorNote, Pager, StatusBadge, formatLocal, inputClass } from "../shared/ui";
 
 const PAGE_SIZE = 20;
-
-/** The value is already a wall-clock time, so format it without converting zones. */
-export function formatLocal(local: string): string {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "UTC",
-  }).format(new Date(`${local}Z`));
-}
 
 export function EventListPage() {
   const [params, setParams] = useSearchParams();

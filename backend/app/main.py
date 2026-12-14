@@ -4,14 +4,18 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.live import PATH as SOCKET_PATH
+from app.api.live import create_socket_app
 from app.api.v1 import (
     auth,
     categories,
     events,
     health,
+    me,
     organizations,
     tags,
     timezones,
+    unsubscribe,
     users,
     workday,
 )
@@ -39,10 +43,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     v1 = APIRouter(prefix="/api/v1")
-    modules = (health, auth, organizations, timezones, users, tags, workday, categories, events)
+    modules = (
+        health,
+        auth,
+        organizations,
+        timezones,
+        users,
+        tags,
+        workday,
+        categories,
+        events,
+        me,
+        unsubscribe,
+    )
     for module in modules:
         v1.include_router(module.router)
     app.include_router(v1)
+    app.mount(SOCKET_PATH, create_socket_app(settings))
     return app
 
 

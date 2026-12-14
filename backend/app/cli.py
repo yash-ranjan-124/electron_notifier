@@ -2,15 +2,18 @@
 
 python -m app.cli create-platform-admin --email you@example.com --name "Your Name"
 python -m app.cli seed-demo
+python -m app.cli generate-keys
 """
 
 import argparse
 import asyncio
 import getpass
+import secrets
 import sys
 
 from pymongo.errors import DuplicateKeyError
 
+from app.channels.web_push import encode
 from app.core.config import get_settings
 from app.core.resources import open_resources
 from app.core.security import hash_password
@@ -47,7 +50,15 @@ def main() -> None:
     admin.add_argument("--name", required=True)
     admin.add_argument("--organization", default="platform", help="short name used to sign in")
     commands.add_parser("seed-demo", help="create a demo organization (not in production)")
+    commands.add_parser("generate-keys", help="print private keys for a production .env")
     args = parser.parse_args()
+
+    if args.command == "generate-keys":
+        print(f"SECRET_KEY={secrets.token_urlsafe(48)}")
+        print(f'ENCRYPTION_KEYS=["{secrets.token_urlsafe(48)}"]')
+        # Any 32 random bytes are a valid key, except with negligible probability.
+        print(f"VAPID_PRIVATE_KEY={encode(secrets.token_bytes(32))}")
+        return
 
     if args.command == "seed-demo":
         if get_settings().is_production:

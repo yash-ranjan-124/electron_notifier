@@ -1,7 +1,7 @@
 import os
 import re
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
@@ -26,15 +26,44 @@ ORIGIN = "http://test"
 @dataclass
 class FakeMailer:
     sent: list[tuple[str, str, str]] = field(default_factory=list)
+    headers: list[dict[str, str]] = field(default_factory=list)
+    error: Exception | None = None
 
-    async def send(self, to: str, subject: str, text: str) -> None:
+    async def send(
+        self,
+        to: str,
+        subject: str,
+        text: str,
+        html: str | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        if self.error:
+            raise self.error
         self.sent.append((to, subject, text))
+        self.headers.append(headers or {})
+
+    def subjects(self, to: str) -> list[str]:
+        return [subject for address, subject, _ in self.sent if address == to]
 
     def token(self) -> str:
         """The token in the newest email's link."""
         match = re.search(r"#(\S+)", self.sent[-1][2])
         assert match
         return match.group(1)
+
+
+@dataclass
+class FakePusher:
+    public_key: str | None = "key"
+    sent: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+    errors: dict[str, Exception] = field(default_factory=dict)  # by endpoint
+
+    async def send(
+        self, endpoint: str, p256dh: str, auth: str, payload: dict[str, Any], ttl: int
+    ) -> None:
+        if endpoint in self.errors:
+            raise self.errors[endpoint]
+        self.sent.append((endpoint, payload))
 
 
 class Browser(AsyncClient):
@@ -87,6 +116,14 @@ def mailer(resources: Resources) -> FakeMailer:
     mailer = FakeMailer()
     resources.mailer = mailer
     return mailer
+
+
+@pytest.fixture
+def pusher(resources: Resources) -> Iterator[FakePusher]:
+    original = resources.pusher
+    resources.pusher = FakePusher()
+    yield resources.pusher
+    resources.pusher = original
 
 
 def _load_mock_workday() -> Any:

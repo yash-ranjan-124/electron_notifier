@@ -65,6 +65,26 @@ def read_access_token(settings: Settings, token: str) -> PydanticObjectId | None
     return PydanticObjectId(claims["sid"])
 
 
+def create_unsubscribe_token(settings: Settings, delivery_id: PydanticObjectId) -> str:
+    """Never expires: an unsubscribe link has to keep working in old emails."""
+    key = settings.secret_key.get_secret_value()
+    return jwt.encode({"did": str(delivery_id), "aud": "unsubscribe"}, key, algorithm="HS256")
+
+
+def read_unsubscribe_token(settings: Settings, token: str) -> PydanticObjectId | None:
+    try:
+        claims = jwt.decode(
+            token,
+            settings.secret_key.get_secret_value(),
+            algorithms=["HS256"],
+            audience="unsubscribe",
+            options={"require": ["did"]},
+        )
+    except jwt.InvalidTokenError:
+        return None
+    return PydanticObjectId(claims["did"])
+
+
 def csrf_token(settings: Settings, session_id: PydanticObjectId) -> str:
     key = settings.secret_key.get_secret_value().encode()
     return hmac.new(key, f"csrf:{session_id}".encode(), hashlib.sha256).hexdigest()

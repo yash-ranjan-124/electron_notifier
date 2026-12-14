@@ -9,12 +9,13 @@ import asyncio
 import contextlib
 import logging
 import secrets
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
 from beanie import PydanticObjectId
-from pymongo import ASCENDING, ReturnDocument
+from pymongo import ASCENDING, ReturnDocument, UpdateOne
 from pymongo.asynchronous.client_session import AsyncClientSession
 
 from app.core.resources import Resources
@@ -65,6 +66,31 @@ async def enqueue(
         {"dedupe_key": dedupe_key}, {"$setOnInsert": fields}, upsert=True, session=session
     )
     return result.upserted_id is not None
+
+
+@dataclass(frozen=True)
+class NewJob:
+    type: str
+    payload: dict[str, Any]
+    dedupe_key: str
+    run_at: datetime | None = None
+
+
+async def enqueue_many(
+    org_id: PydanticObjectId,
+    jobs: Iterable[NewJob],
+    session: AsyncClientSession | None = None,
+) -> None:
+    """Add several jobs, leaving out those whose dedupe_key exists."""
+    writes = []
+    for new in jobs:
+        job = Job(org_id=org_id, type=new.type, payload=new.payload, run_at=new.run_at or utcnow())
+        fields = job.model_dump(exclude={"id", "dedupe_key"}) | {"status": job.status.value}
+        writes.append(
+            UpdateOne({"dedupe_key": new.dedupe_key}, {"$setOnInsert": fields}, upsert=True)
+        )
+    if writes:
+        await Job.get_pymongo_collection().bulk_write(writes, ordered=False, session=session)
 
 
 async def claim() -> Job | None:

@@ -12,6 +12,7 @@ class Organization(StoredDocument):
     slug: Annotated[str, Indexed(unique=True)]
     timezone: str = "UTC"
     default_reminder_minutes: list[int] = DEFAULT_REMINDERS
+    weekly_announcements: int = 5  # emails and pushes per person; more arrive in-app only
 
     class Settings:
         name = "organizations"

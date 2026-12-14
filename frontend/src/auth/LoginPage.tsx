@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useSearchParams } from "react-router";
 
 import { request } from "../shared/api";
 import { useMe, useResetSession } from "../shared/session";
@@ -12,7 +12,9 @@ type Action = "login" | "magic-link" | "password-reset";
 export function LoginPage() {
   const me = useMe();
   const reset = useResetSession();
-  const [organization, setOrganization] = useState("");
+  // Links in event emails carry the organization.
+  const [params] = useSearchParams();
+  const [organization, setOrganization] = useState(params.get("org") ?? "");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 

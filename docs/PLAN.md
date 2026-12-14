@@ -126,7 +126,7 @@ flowchart LR
 | Background jobs | `jobs` collection in MongoDB, claimed with atomic leases | Jobs commit in the same transaction as the event change, and survive restarts |
 | Realtime | `python-socketio` with the Redis manager | Works across processes (fixes problem 8) |
 | Email | SMTP adapter: Mailpit locally, any provider in production | No vendor lock-in |
-| Push | Web Push with VAPID keys (`pywebpush`) and a service worker | No Firebase needed for browsers |
+| Push | Web Push with VAPID keys and a service worker | No Firebase needed for browsers |
 | Frontend | React, TypeScript, Vite, TanStack Query, React Router, Tailwind, Recharts | Conventional choices |
 
 MongoDB must run as a replica set, even locally, because transactions need it.
@@ -313,13 +313,20 @@ Each phase ends with working, tested software.
 **Done when:** 500 mock employees sync, a second run changes nothing, and leavers are deactivated safely. All three are met against the mock server.
 
 ### Phase 3: Notifications and reminders
-- [ ] Tag-based audience matching and preview
-- [ ] Publish flow, notifications, deliveries, retries
-- [ ] In-app channel, email channel, web push with service worker
-- [ ] Reminders, reschedule, cancel, quiet hours
-- [ ] Employee portal: events, RSVP, notification centre, preferences, unsubscribe
+- [x] Tag-based audience matching and preview
+- [x] Publish flow, notifications, deliveries, retries
+- [x] In-app channel, email channel, web push with service worker
+- [x] Reminders, reschedule, cancel, quiet hours
+- [x] Employee portal: events, RSVP, notification centre, preferences, unsubscribe
 
 **Done when:** publishing reaches matched users on all three channels, and 7-day reminders go only to those interested. **This is the first usable release.**
+
+Both are met. How it differs from sections 4 and 6:
+
+- Push encryption is about 60 lines on top of `cryptography`, checked against the example in RFC 8291, instead of `pywebpush`, which brings in two more HTTP clients.
+- In-app has no on/off switch. The notification list is the record of everything sent, so people switch off email and push only.
+- A change notice waits one minute, so several quick edits make one message.
+- Not built yet: alerts to admins about failed deliveries (Phase 7). Counts are shown on each event.
 
 ### Phase 4: Tracking and attendance
 - [ ] Signed click links, bot filtering, bounce webhooks

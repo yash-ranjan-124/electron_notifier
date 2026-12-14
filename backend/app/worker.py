@@ -1,6 +1,7 @@
 """Background worker entry point: python -m app.worker
 
-Runs queued jobs, starts scheduled Workday syncs and marks ended events as completed.
+Runs queued jobs (Workday syncs and notifications), starts scheduled syncs and marks ended
+events as completed.
 """
 
 import asyncio
@@ -10,6 +11,7 @@ from app.core.config import get_settings
 from app.core.jobs import Handler, run_forever
 from app.core.resources import open_resources
 from app.services.events import complete_ended_events
+from app.services.notifications import DELIVER_JOB, FANOUT_JOB, handle_deliver, handle_fanout
 from app.services.sync import JOB_TYPE as SYNC_JOB
 from app.services.sync import handle_sync_job, schedule_due_syncs
 
@@ -17,9 +19,13 @@ logger = logging.getLogger(__name__)
 
 RETRY_SECONDS = 3
 TICK_SECONDS = 60
-PARALLEL_JOBS = 4
+PARALLEL_JOBS = 8
 
-HANDLERS: dict[str, Handler] = {SYNC_JOB: handle_sync_job}
+HANDLERS: dict[str, Handler] = {
+    SYNC_JOB: handle_sync_job,
+    FANOUT_JOB: handle_fanout,
+    DELIVER_JOB: handle_deliver,
+}
 
 
 async def tick() -> None:

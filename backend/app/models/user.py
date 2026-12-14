@@ -31,6 +31,7 @@ class User(TenantDocument):
     job_title: str | None = None
     timezone: str | None = None
     locale: str | None = None
+    bounced_email: str | None = None  # an address that refused our mail as non-existent
     # Kept apart, so a sync never overwrites what an employee chose.
     workday_tags: list[PydanticObjectId] = []
     self_tags: list[PydanticObjectId] = []

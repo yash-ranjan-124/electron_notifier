@@ -28,7 +28,9 @@ ROW = {"Worker_ID": "W1", "Email": "A@Example.com", "Full_Name": "Ann", "Active_
 )
 def test_production_only_connects_to_workday(url: str, allowed: bool) -> None:
     key = SecretStr("x" * 32)
-    settings = Settings(environment="production", secret_key=key, encryption_keys=[key])
+    settings = Settings(
+        environment="production", secret_key=key, encryption_keys=[key], vapid_private_key=""
+    )
     if allowed:
         check_url(settings, url)
     else:

@@ -21,12 +21,14 @@ function SettingsForm({ org }: { org: Organization }) {
   const [name, setName] = useState(org.name);
   const [timezone, setTimezone] = useState(org.timezone);
   const [reminders, setReminders] = useState(org.default_reminder_minutes);
+  const [weekly, setWeekly] = useState(org.weekly_announcements);
   const save = useMutation({
     mutationFn: () =>
       request<Organization>("PUT", "/org", {
         name,
         timezone,
         default_reminder_minutes: reminders,
+        weekly_announcements: weekly,
       }),
     onSuccess: (saved) => {
       client.setQueryData(["org"], saved);
@@ -59,6 +61,20 @@ function SettingsForm({ org }: { org: Organization }) {
         <TimezoneSelect value={timezone} onChange={setTimezone} />
       </Field>
       <Reminders value={reminders} onChange={setReminders} />
+      <Field
+        label="New-event messages per person each week"
+        hint="Further ones appear only in the app, without an email or push"
+      >
+        <input
+          className={inputClass}
+          type="number"
+          min={0}
+          max={100}
+          value={weekly}
+          onChange={(event) => setWeekly(Number(event.target.value))}
+          required
+        />
+      </Field>
       <ErrorNote error={save.error} />
       {save.isSuccess && (
         <p role="status" className="text-sm text-green-800">

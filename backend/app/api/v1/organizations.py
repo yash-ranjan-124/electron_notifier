@@ -1,6 +1,6 @@
 from beanie import PydanticObjectId
 from fastapi import APIRouter, BackgroundTasks, HTTPException, status
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from pymongo.errors import DuplicateKeyError
 
 from app.api.deps import AdminDep, EventManagerDep, PlatformAdminDep, ResourcesDep
@@ -25,6 +25,7 @@ class OrganizationUpdate(BaseModel):
     name: Name
     timezone: Timezone
     default_reminder_minutes: ReminderMinutes
+    weekly_announcements: int = Field(ge=0, le=100)
 
 
 class OrganizationOut(BaseModel):
@@ -33,6 +34,7 @@ class OrganizationOut(BaseModel):
     slug: str
     timezone: str
     default_reminder_minutes: list[int]
+    weekly_announcements: int
 
 
 def _out(org: Organization | None) -> OrganizationOut:

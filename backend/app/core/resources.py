@@ -12,7 +12,9 @@ from pymongo import AsyncMongoClient
 from redis.asyncio import Redis
 
 from app.channels.email import Mailer, SmtpMailer
+from app.channels.web_push import Pusher, WebPusher
 from app.core.config import Settings
+from app.core.live import Live, RedisLive
 from app.models import DOCUMENT_MODELS
 
 logger = logging.getLogger(__name__)
@@ -30,6 +32,8 @@ class Resources:
         self.redis: Redis = Redis.from_url(settings.redis_url)
         self.mailer: Mailer = SmtpMailer(settings)
         self.http = AsyncClient(timeout=30)
+        self.pusher: Pusher = WebPusher(settings, self.http)
+        self.live: Live = RedisLive(settings)
 
     async def init_models(self) -> None:
         """Bind the document models to this database and create their indexes."""
@@ -44,6 +48,7 @@ class Resources:
         return {"mongodb": mongo_ok, "redis": redis_ok}
 
     async def close(self) -> None:
+        await self.live.close()
         await self.http.aclose()
         await self.redis.aclose()
         await self.mongo.close()

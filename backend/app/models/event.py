@@ -1,9 +1,10 @@
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from beanie import PydanticObjectId
-from pydantic import Field
+from pydantic import BaseModel, Field
 from pymongo import ASCENDING, IndexModel
 
 from app.models.base import TenantDocument, utcnow
@@ -25,6 +26,14 @@ class EventCategory(TenantDocument):
         indexes = [IndexModel([("org_id", ASCENDING), ("name_key", ASCENDING)], unique=True)]
 
 
+class Audience(BaseModel):
+    """Who is told about an event. Everyone in the organization can still find it."""
+
+    mode: Literal["matching", "everyone"] = "matching"  # matching: shares a tag with the event
+    departments: list[str] = []  # empty means all
+    locations: list[str] = []
+
+
 class Event(TenantDocument):
     title: str
     description: str = ""
@@ -36,12 +45,15 @@ class Event(TenantDocument):
     ends_at: datetime  # UTC
     timezone: str
     capacity: int | None = None
+    audience: Audience = Field(default_factory=Audience)
     reminder_minutes: list[int] = []
     notify_at_start: bool = False
 
     status: EventStatus = EventStatus.DRAFT
     version: int = 1  # increases on every write; rejects stale edits
     schedule_version: int = 1  # increases when the time changes; makes old reminders no-ops
+    change_version: int = 0  # the version that last changed the time or place
+    going_count: int = 0
     created_by: PydanticObjectId
     updated_at: datetime = Field(default_factory=utcnow)
     published_at: datetime | None = None
@@ -62,4 +74,23 @@ class Event(TenantDocument):
             IndexModel([("org_id", ASCENDING), ("starts_at", ASCENDING)]),
             IndexModel([("org_id", ASCENDING), ("category_id", ASCENDING)]),
             IndexModel([("status", ASCENDING), ("ends_at", ASCENDING)]),
+        ]
+
+
+class Response(StrEnum):
+    INTERESTED = "interested"
+    GOING = "going"
+    DECLINED = "declined"
+
+
+class EventResponse(TenantDocument):
+    event_id: PydanticObjectId
+    user_id: PydanticObjectId
+    response: Response
+
+    class Settings:
+        name = "event_responses"
+        indexes = [
+            IndexModel([("event_id", ASCENDING), ("user_id", ASCENDING)], unique=True),
+            IndexModel([("user_id", ASCENDING)]),
         ]

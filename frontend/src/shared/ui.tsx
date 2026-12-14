@@ -99,6 +99,15 @@ export function TimezoneSelect({
   );
 }
 
+/** The value is already a wall-clock time, so format it without converting zones. */
+export function formatLocal(local: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${local}Z`));
+}
+
 export function Pager({
   page,
   size,
