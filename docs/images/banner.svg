@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" role="img" aria-label="Event Notifier: the right people hear about the right events">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#312e81"/>
+      <stop offset="1" stop-color="#4f46e5"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="340" rx="20" fill="url(#bg)"/>
+  <g fill="#fff" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+    <text x="64" y="128" font-size="58" font-weight="700">Event Notifier</text>
+    <text x="66" y="178" font-size="24" fill="#c7d2fe">The right people hear about the right events.</text>
+    <text x="66" y="250" font-size="17" fill="#a5b4fc">Workday sync  ·  Email, in-app and push  ·  Reminders  ·  Local AI  ·  Analytics</text>
+  </g>
+  <g stroke="#a5b4fc" stroke-width="2" fill="none" stroke-dasharray="5 7">
+    <path d="M868 170 C 940 170 940 78 1000 78"/>
+    <path d="M868 170 L 1000 170"/>
+    <path d="M868 170 C 940 170 940 262 1000 262"/>
+  </g>
+  <circle cx="808" cy="170" r="60" fill="#fff"/>
+  <g fill="#4f46e5">
+    <path d="M808 138c-14 0-22 11-22 24v14l-8 12h60l-8-12v-14c0-13-8-24-22-24z"/>
+    <path d="M799 193a9 9 0 0 0 18 0z"/>
+    <circle cx="808" cy="136" r="5"/>
+  </g>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="17" font-weight="600" text-anchor="middle">
+    <g fill="#fff"><rect x="1000" y="54" width="136" height="48" rx="24"/><rect x="1000" y="146" width="136" height="48" rx="24"/><rect x="1000" y="238" width="136" height="48" rx="24"/></g>
+    <g fill="#312e81"><text x="1068" y="84">Email</text><text x="1068" y="176">In the app</text><text x="1068" y="268">Push</text></g>
+  </g>
+</svg>

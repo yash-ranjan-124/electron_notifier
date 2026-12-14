@@ -1,6 +1,19 @@
 # Running Event Notifier in production
 
+[← Docs](README.md) · [Project page](../README.md)
+
 For the person who installs and looks after the server.
+
+**Jump to:** [Install](#install) · [Backups](#backups) · [Monitoring](#watching-it) · [Personal data](#personal-data) · [Load test](#load-test) · [Updating](#updating)
+
+```mermaid
+flowchart LR
+  I([Internet]) -->|HTTPS| P[Your proxy] --> W[web<br/>nginx :8080]
+  W --> A[api]
+  A --- D[(MongoDB + Redis<br/>private network)]
+  K[worker] --- D
+  K --> S[Email · push]
+```
 
 ## Install
 

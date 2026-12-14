@@ -1,5 +1,7 @@
 # Security review
 
+[← Docs](README.md) · [Project page](../README.md)
+
 A review of our own code on 14 December 2026. It is not an independent audit or a penetration test; get one before handling a customer's employee data.
 
 ## Fixed in this review
