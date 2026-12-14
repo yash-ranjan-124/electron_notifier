@@ -2,6 +2,7 @@ import asyncio
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from beanie import PydanticObjectId
@@ -28,7 +29,7 @@ from app.models.organization import Organization
 from app.models.tag import Tag, TagKind
 from app.models.user import Role, User
 from app.services import notifications
-from app.services.notifications import quiet_until
+from app.services.notifications import quiet_until, scheduled_jobs
 from app.worker import HANDLERS
 from tests.conftest import (
     Browser,
@@ -636,3 +637,44 @@ async def test_notification_list(
     assert (await ann.get("/me/notifications")).json()["unread"] == 1
     await ann.post("/me/notifications/read")
     assert (await ann.get("/me/notifications")).json()["unread"] == 0
+
+
+@pytest.mark.parametrize(
+    ("window", "now", "expected"),
+    [
+        # London's clocks go forward on 28 March 2027 and back on 31 October 2027.
+        (("22:00", "08:00"), datetime(2027, 3, 27, 23, 0), datetime(2027, 3, 28, 7, 0)),
+        (("22:00", "08:00"), datetime(2027, 10, 30, 22, 0), datetime(2027, 10, 31, 8, 0)),
+        # 01:30 does not exist on the spring night.
+        (("22:00", "01:30"), datetime(2027, 3, 28, 0, 0), datetime(2027, 3, 28, 1, 30)),
+        # 01:30 happens twice on the autumn night, and this is between the two.
+        (("22:00", "01:30"), datetime(2027, 10, 31, 1, 0), datetime(2027, 10, 31, 1, 30)),
+    ],
+)
+async def test_quiet_hours_when_the_clocks_change(
+    resources: Resources, window: tuple[str, str], now: datetime, expected: datetime
+) -> None:
+    some_id = PydanticObjectId()
+    preferences = Preferences(
+        org_id=some_id, user_id=some_id, quiet_start=window[0], quiet_end=window[1]
+    )
+    found = quiet_until(preferences, "Europe/London", now.replace(tzinfo=UTC))
+    assert found == expected.replace(tzinfo=UTC)
+
+
+async def test_reminders_count_real_hours_across_a_clock_change(resources: Resources) -> None:
+    london = ZoneInfo("Europe/London")
+    event = Event(
+        id=PydanticObjectId(),
+        org_id=PydanticObjectId(),
+        title="Spring",
+        starts_at=datetime(2099, 3, 29, 12, 0, tzinfo=london).astimezone(UTC),  # summer time
+        ends_at=datetime(2099, 3, 29, 13, 0, tzinfo=london).astimezone(UTC),
+        timezone="Europe/London",
+        reminder_minutes=[1440],
+        created_by=PydanticObjectId(),
+    )
+    (job,) = scheduled_jobs(event)
+    assert job.run_at is not None
+    # 24 real hours earlier, so an hour earlier by the clock the day before.
+    assert job.run_at.astimezone(london).hour == 11

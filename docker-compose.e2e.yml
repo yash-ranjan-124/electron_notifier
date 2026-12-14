@@ -1,0 +1,13 @@
+# Adds what the browser tests need. See e2e/README.md.
+services:
+  api:
+    ports: ["127.0.0.1:9000:9000"]
+
+  # Shares the API's network, so "localhost:9000" means this provider to it and to the browser.
+  fake-provider:
+    build: ./backend
+    command: ["python", "/idp/idp.py"]
+    environment:
+      HOST: 0.0.0.0
+    volumes: ["./e2e/fake-provider:/idp:ro"]
+    network_mode: "service:api"

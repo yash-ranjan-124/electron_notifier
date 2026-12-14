@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "./App";
+import { rememberedPlace } from "./shared/returnTo";
 
 const socket = vi.hoisted(() => ({ listeners: {} as Record<string, () => void> }));
 vi.mock("socket.io-client", () => ({
@@ -594,4 +595,15 @@ test("single sign-on needs the organization and then leaves for the provider", a
   fireEvent.click(button);
   expect(assign).toHaveBeenCalledWith("/api/v1/auth/sso/start?organization=acme");
   vi.unstubAllGlobals();
+});
+
+test("a remembered page is only ever one of ours", () => {
+  const stored = (value: string) => {
+    localStorage.setItem("return-to", value);
+    return rememberedPlace();
+  };
+  expect(stored("not json")).toBeNull();
+  expect(stored(JSON.stringify({ path: "//evil.example", at: Date.now() }))).toBeNull();
+  expect(stored(JSON.stringify({ path: "https://evil.example", at: Date.now() }))).toBeNull();
+  expect(stored(JSON.stringify({ path: "/events/e1", at: Date.now() }))).toBe("/events/e1");
 });

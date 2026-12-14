@@ -27,14 +27,14 @@ async def _problems(now: datetime) -> list[tuple[PydanticObjectId, str, str]]:
 
     latest = await SyncRun.get_pymongo_collection().aggregate(
         [
-            {"$sort": {"org_id": 1, "created_at": -1}},
+            {"$sort": {"org_id": 1, "started_at": -1}},
             {"$group": {"_id": "$org_id", "run": {"$first": "$$ROOT"}}},
         ]
     )
     async for row in latest:
         run = row["run"]
         bad = run["status"] in (SyncStatus.FAILED, SyncStatus.NEEDS_REVIEW)
-        if bad and run["created_at"] >= since:
+        if bad and run["started_at"] >= since:
             message = run.get("message") or "No details"
             found.append((row["_id"], "sync", f"The last Workday sync needs attention: {message}"))
 

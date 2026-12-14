@@ -168,7 +168,10 @@ def quiet_until(preferences: Preferences, zone: str, now: datetime) -> datetime 
     if not inside:
         return None
     day = local.date() + timedelta(days=1 if clock >= end else 0)
-    return datetime.combine(day, end, tzinfo=ZoneInfo(zone)).astimezone(UTC)
+    ends = datetime.combine(day, end, tzinfo=ZoneInfo(zone)).astimezone(UTC)
+    if ends <= now:  # that clock time happens twice when the clocks go back; take the second
+        ends = datetime.combine(day, end.replace(fold=1), tzinfo=ZoneInfo(zone)).astimezone(UTC)
+    return ends
 
 
 def send_time(preferences: Preferences, zone: str, event: Event, now: datetime) -> datetime:

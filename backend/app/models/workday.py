@@ -64,4 +64,7 @@ class SyncRun(TenantDocument):
 
     class Settings:
         name = "sync_runs"
-        indexes = [IndexModel([("org_id", ASCENDING), ("started_at", DESCENDING)])]
+        indexes = [
+            IndexModel([("org_id", ASCENDING), ("started_at", DESCENDING)]),
+            IndexModel([("status", ASCENDING), ("started_at", ASCENDING)]),  # for metrics
+        ]
