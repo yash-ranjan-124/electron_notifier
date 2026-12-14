@@ -165,6 +165,14 @@ export function EventForm({
       <div className="mt-2 mb-5 flex items-center gap-3">
         <h1 className="text-2xl font-semibold">{event ? event.title : "New event"}</h1>
         {event && <StatusBadge status={event.status} />}
+        {(event?.status === "published" || event?.status === "completed") && (
+          <Link
+            to={`/admin/events/${event.id}/attendance`}
+            className="ml-auto text-sm text-indigo-700 underline"
+          >
+            Attendance and check-in
+          </Link>
+        )}
       </div>
       {event && event.status !== "draft" && <ActivitySummary eventId={event.id} />}
       <form

@@ -7,11 +7,13 @@ from pydantic import BaseModel, Field, HttpUrl, NaiveDatetime, StringConstraints
 
 from app.api.deps import EventManagerDep, ResourcesDep
 from app.api.types import Name, ReminderMinutes, Timezone
-from app.models.event import Audience, Event, EventResponse, EventStatus, Response
+from app.models.event import Attendance, Audience, Event, EventResponse, EventStatus, Response
 from app.models.notification import (
     Channel,
     Delivery,
     DeliveryStatus,
+    EngagementEvent,
+    EngagementType,
     MessageType,
     Notification,
 )
@@ -227,6 +229,8 @@ class Activity(BaseModel):
     announced: int  # people told that the event exists
     responses: dict[Response, int]
     deliveries: dict[Channel, dict[DeliveryStatus, int]]
+    clicked: int  # people who opened the event from any message
+    attended: int
 
 
 @router.get("/{event_id}/activity")
@@ -249,4 +253,12 @@ async def activity(event_id: PydanticObjectId, tenant: EventManagerDep) -> Activ
     announced = await tenant.find(
         Notification, {"event_id": event.oid, "type": MessageType.ANNOUNCEMENT}
     ).count()
-    return Activity(announced=announced, responses=responses, deliveries=deliveries)
+    clicks = {"event_id": event.oid, "type": EngagementType.CLICK.value, "suspected_bot": False}
+    clicked = await EngagementEvent.get_pymongo_collection().distinct("user_id", clicks)
+    return Activity(
+        announced=announced,
+        responses=responses,
+        deliveries=deliveries,
+        clicked=len(clicked),
+        attended=await tenant.find(Attendance, {"event_id": event.oid}).count(),
+    )

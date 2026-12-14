@@ -127,7 +127,7 @@ async def test_publishing_tells_only_matching_people(
     assert [(to, subject) for to, subject, _ in mailer.sent] == [(ANN, "New event: Python meetup")]
     text = mailer.sent[0][2]
     assert "Room 4" in text and "Matches your profile: Python." in text
-    assert f"/events/{event['id']}?org=acme" in text
+    assert re.search(r"http://test/api/v1/t/\S+", text)
 
     activity = (await admin.get(f"/events/{event['id']}/activity")).json()
     assert activity["announced"] == 1

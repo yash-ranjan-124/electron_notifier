@@ -1,5 +1,6 @@
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
 from beanie import PydanticObjectId
 from pymongo import ASCENDING, DESCENDING, IndexModel
@@ -115,6 +116,7 @@ class PushSubscription(TenantDocument):
 
 
 class EngagementType(StrEnum):
+    CLICK = "click"
     UNSUBSCRIBE = "unsubscribe"
 
 
@@ -122,12 +124,14 @@ class EngagementEvent(TenantDocument):
     type: EngagementType
     user_id: PydanticObjectId
     event_id: PydanticObjectId
-    delivery_id: PydanticObjectId
-    channel: Channel
-    topic: Topic | None = None  # None means every topic
+    notification_id: PydanticObjectId
+    channel: Channel | Literal["in_app"]
+    topic: Topic | None = None  # for unsubscribe; None means every topic
+    suspected_bot: bool = False  # for click; left out of figures
 
     class Settings:
         name = "engagement_events"
         indexes = [
-            IndexModel([("org_id", ASCENDING), ("event_id", ASCENDING), ("type", ASCENDING)])
+            IndexModel([("notification_id", ASCENDING)]),
+            IndexModel([("org_id", ASCENDING), ("event_id", ASCENDING), ("type", ASCENDING)]),
         ]

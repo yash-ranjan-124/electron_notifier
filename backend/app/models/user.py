@@ -45,6 +45,7 @@ class User(TenantDocument):
                 unique=True,
                 partialFilterExpression={"external_id": {"$type": "string"}},
             ),
+            IndexModel([("email", ASCENDING)]),  # bounce reports name only the address
             IndexModel([("org_id", ASCENDING), ("workday_tags", ASCENDING)]),
             IndexModel([("org_id", ASCENDING), ("self_tags", ASCENDING)]),
         ]

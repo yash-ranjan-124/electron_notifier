@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import secrets
 from datetime import timedelta
+from enum import StrEnum
 
 import jwt
 from argon2 import PasswordHasher
@@ -65,19 +66,30 @@ def read_access_token(settings: Settings, token: str) -> PydanticObjectId | None
     return PydanticObjectId(claims["sid"])
 
 
-def create_unsubscribe_token(settings: Settings, delivery_id: PydanticObjectId) -> str:
-    """Never expires: an unsubscribe link has to keep working in old emails."""
+class LinkPurpose(StrEnum):
+    """Keeps a link made for one thing from working for another."""
+
+    UNSUBSCRIBE = "unsubscribe"
+    CLICK = "click"
+
+
+def create_link_token(
+    settings: Settings, purpose: LinkPurpose, delivery_id: PydanticObjectId
+) -> str:
+    """Never expires: the links in an old email have to keep working."""
     key = settings.secret_key.get_secret_value()
-    return jwt.encode({"did": str(delivery_id), "aud": "unsubscribe"}, key, algorithm="HS256")
+    return jwt.encode({"did": str(delivery_id), "aud": purpose.value}, key, algorithm="HS256")
 
 
-def read_unsubscribe_token(settings: Settings, token: str) -> PydanticObjectId | None:
+def read_link_token(
+    settings: Settings, purpose: LinkPurpose, token: str
+) -> PydanticObjectId | None:
     try:
         claims = jwt.decode(
             token,
             settings.secret_key.get_secret_value(),
             algorithms=["HS256"],
-            audience="unsubscribe",
+            audience=purpose.value,
             options={"require": ["did"]},
         )
     except jwt.InvalidTokenError:

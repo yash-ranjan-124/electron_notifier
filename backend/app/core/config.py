@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     smtp_tls: Literal["none", "starttls", "tls"] = "none"
     email_from: str = "Event Notifier <events@example.com>"
 
+    # Check bounce reports posted to /api/v1/webhooks/email/{sendgrid,mailgun}. Empty switches off.
+    sendgrid_public_key: str = ""
+    mailgun_signing_key: SecretStr = SecretStr("")
+
     # Encrypt stored Workday credentials. Put a new key first to rotate; keep the old one after it.
     encryption_keys: list[SecretStr] = [SecretStr(DEV_SECRET)]
     workday_domains: list[str] = ["workday.com", "myworkday.com"]

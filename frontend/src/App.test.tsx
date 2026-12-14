@@ -62,6 +62,8 @@ beforeEach(() => {
     "GET /events/e1/activity": () => ({
       body: {
         announced: 12,
+        clicked: 7,
+        attended: 0,
         responses: { going: 1, interested: 2, declined: 0 },
         deliveries: {
           email: { sent: 10, pending: 2, skipped: 0, failed: 0 },
@@ -213,6 +215,8 @@ const mine = {
   places_left: 1,
   response: null as string | null,
   matching_tags: ["Python"],
+  attended: false,
+  check_in_open: false,
 };
 
 test("employees see their events instead of the admin area", async () => {
@@ -260,6 +264,78 @@ test("a link from an email leads to its event after signing in", async () => {
   type(/Password/, "secret");
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByRole("heading", { name: "Python meetup" })).toBeTruthy();
+});
+
+test("a scanned code survives signing in and checks the person in", async () => {
+  let signedIn = false;
+  routes["GET /auth/me"] = () => (signedIn ? { body: me } : { status: 401, body: {} });
+  routes["POST /auth/refresh"] = () => ({ status: 401, body: {} });
+  routes["POST /auth/login"] = () => {
+    signedIn = true;
+    return { status: 204 };
+  };
+  routes["GET /me/events/e1"] = () => ({ body: mine });
+  routes["POST /me/events/e1/check-in"] = () => ({ body: { ...mine, attended: true } });
+  open("/check-in/e1#ABC234");
+  await screen.findByRole("heading", { name: "Sign in" });
+  type(/Organization/, "acme");
+  type(/Email/, "a@example.com");
+  type(/Password/, "secret");
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Check in" }));
+  expect(await screen.findByText(/You are checked in/)).toBeTruthy();
+  expect(calls.find((call) => call.path.endsWith("/check-in"))?.body).toEqual({ code: "ABC234" });
+});
+
+test("opening the online link during the event checks in", async () => {
+  const online = { ...mine, venue: null, online_url: "https://meet.example.com/x" };
+  let open_ = false;
+  routes["GET /me/events/e1"] = () => ({ body: { ...online, check_in_open: open_ } });
+  routes["POST /me/events/e1/join"] = () => ({
+    body: { ...online, check_in_open: true, attended: true },
+  });
+  open("/events/e1");
+  fireEvent.click(await screen.findByRole("link", { name: online.online_url }));
+  expect(calls.some((call) => call.path.endsWith("/join"))).toBe(false);
+  cleanup();
+  open_ = true;
+  open("/events/e1");
+  fireEvent.click(await screen.findByRole("link", { name: online.online_url }));
+  expect(await screen.findByText("You are checked in.")).toBeTruthy();
+});
+
+test("the attendance page marks people and reports unknown names in an import", async () => {
+  const person = {
+    user_id: "u2",
+    name: "Sam",
+    email: "sam@example.com",
+    department: null,
+    response: "going",
+    attended_at: null as string | null,
+    method: null as string | null,
+  };
+  routes["POST /events/e1/check-in-code"] = () => ({ body: { code: "ABC234" } });
+  routes["GET /events/e1/attendance"] = () => ({
+    body: { items: [person], total: 1, attended: 0, going: 1, walk_ins: 0 },
+  });
+  routes["PUT /events/e1/attendance"] = () => {
+    person.attended_at = "2099-07-15T17:00:00Z";
+    person.method = "manual";
+    return { status: 204 };
+  };
+  routes["POST /events/e1/attendance/import"] = () => ({
+    body: { added: 1, already: 0, unknown_count: 1, unknown: ["who@example.com"] },
+  });
+  open("/admin/events/e1/attendance");
+  expect(await screen.findByText("ABC234")).toBeTruthy();
+  fireEvent.click(await screen.findByLabelText("Sam attended"));
+  expect(await screen.findByText("Marked by hand")).toBeTruthy();
+  const file = new File(["Email\nwho@example.com"], "list.csv", { type: "text/csv" });
+  fireEvent.change(screen.getByLabelText(/CSV file/), { target: { files: [file] } });
+  expect(await screen.findByText(/1 not found: who@example.com/)).toBeTruthy();
+  expect(calls.find((call) => call.path.endsWith("/import"))?.body).toEqual({
+    csv: "Email\nwho@example.com",
+  });
 });
 
 test("a live signal updates the unread count", async () => {

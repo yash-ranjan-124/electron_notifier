@@ -74,6 +74,8 @@ export type Activity = {
   announced: number;
   responses: Record<Response, number>;
   deliveries: Record<"email" | "push", Record<"pending" | "sent" | "skipped" | "failed", number>>;
+  clicked: number;
+  attended: number;
 };
 
 export type EventFields = {
@@ -116,6 +118,8 @@ export type MyEvent = {
   places_left: number | null;
   response: Response | null;
   matching_tags: string[];
+  attended: boolean;
+  check_in_open: boolean;
 };
 
 export type MyEventPage = { items: MyEvent[]; total: number };
@@ -150,4 +154,27 @@ export type Preferences = {
   muted: { id: string; name: string }[];
   quiet_start: string | null;
   quiet_end: string | null;
+};
+
+export type AttendancePage = {
+  items: {
+    user_id: string;
+    name: string;
+    email: string;
+    department: string | null;
+    response: Response | null;
+    attended_at: string | null;
+    method: "code" | "online" | "manual" | "import" | null;
+  }[];
+  total: number;
+  attended: number;
+  going: number;
+  walk_ins: number;
+};
+
+export type ImportResult = {
+  added: number;
+  already: number;
+  unknown_count: number;
+  unknown: string[];
 };

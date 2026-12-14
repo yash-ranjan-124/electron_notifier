@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 
 import { AdminLayout } from "./admin/AdminLayout";
+import { AttendancePage } from "./admin/AttendancePage";
 import { CategoriesPage } from "./admin/CategoriesPage";
 import { EmployeesPage } from "./admin/EmployeesPage";
 import { EventEditorPage } from "./admin/EventEditorPage";
@@ -11,6 +12,7 @@ import { TagsPage } from "./admin/TagsPage";
 import { WorkdayPage } from "./admin/WorkdayPage";
 import { SetPasswordPage, VerifyPage } from "./auth/LinkPages";
 import { LoginPage } from "./auth/LoginPage";
+import { CheckInPage } from "./portal/CheckIn";
 import { EventPage } from "./portal/EventPage";
 import { FeedPage } from "./portal/FeedPage";
 import { NotificationsPage } from "./portal/NotificationsPage";
@@ -47,7 +49,7 @@ function SignedIn() {
     );
   }
   if (!me.data) {
-    rememberPlace(location.pathname);
+    rememberPlace(location.pathname + location.hash);
     return <Navigate to={`/login${location.search}`} replace />;
   }
   return <Pages me={me.data} />;
@@ -63,6 +65,7 @@ function Pages({ me }: { me: Me }) {
           <Route path="events" element={<EventListPage />} />
           <Route path="events/new" element={<EventEditorPage />} />
           <Route path="events/:id" element={<EventEditorPage />} />
+          <Route path="events/:id/attendance" element={<AttendancePage />} />
           <Route path="categories" element={<CategoriesPage />} />
           {isAdmin(me) && (
             <>
@@ -77,6 +80,7 @@ function Pages({ me }: { me: Me }) {
       <Route element={<Shell me={me} links={PORTAL_LINKS} />}>
         <Route path="/events" element={<FeedPage />} />
         <Route path="/events/:id" element={<EventPage />} />
+        <Route path="/check-in/:id" element={<CheckInPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/preferences" element={<PreferencesPage />} />
       </Route>

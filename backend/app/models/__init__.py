@@ -1,5 +1,5 @@
 from app.models.audit import AuditLog
-from app.models.event import Event, EventCategory, EventResponse
+from app.models.event import Attendance, Event, EventCategory, EventResponse
 from app.models.job import Job
 from app.models.notification import (
     Delivery,
@@ -21,6 +21,7 @@ DOCUMENT_MODELS = [
     EventCategory,
     Event,
     EventResponse,
+    Attendance,
     Notification,
     Delivery,
     Preferences,

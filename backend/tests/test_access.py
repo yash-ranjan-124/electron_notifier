@@ -33,6 +33,8 @@ PUBLIC = {
     "/api/v1/auth/set-password",
     "/api/v1/auth/refresh",
     "/api/v1/unsubscribe/{token}",
+    "/api/v1/t/{token}",
+    "/api/v1/webhooks/email/{provider}",
 }
 
 
@@ -83,6 +85,15 @@ async def test_other_organizations_documents_are_not_found(
         ("POST", "/events/{event_id}/publish"): (event["id"], {"version": 1}),
         ("POST", "/events/{event_id}/cancel"): (event["id"], {"version": 1}),
         ("GET", "/events/{event_id}/activity"): (event["id"], None),
+        ("POST", "/events/{event_id}/check-in-code"): (event["id"], None),
+        ("GET", "/events/{event_id}/attendance"): (event["id"], None),
+        ("PUT", "/events/{event_id}/attendance"): (
+            event["id"],
+            {"user_id": str(user.id), "attended": True},
+        ),
+        ("POST", "/events/{event_id}/attendance/import"): (event["id"], {"csv": "Email"}),
+        ("POST", "/me/events/{event_id}/check-in"): (event["id"], {"code": "X"}),
+        ("POST", "/me/events/{event_id}/join"): (event["id"], None),
         ("GET", "/me/events/{event_id}"): (event["id"], None),
         ("PUT", "/me/events/{event_id}/response"): (event["id"], {"response": "going"}),
         ("POST", "/me/notifications/{notification_id}/read"): (str(notification.id), None),

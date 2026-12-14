@@ -21,12 +21,14 @@ export function ActivitySummary({ eventId }: { eventId: string }) {
   });
   if (activity.error) return <ErrorNote error={activity.error} />;
   if (!activity.data) return null;
-  const { announced, responses, deliveries } = activity.data;
+  const { announced, responses, deliveries, clicked, attended } = activity.data;
   const items = [
     ["Told about it", announced],
+    ["Opened a message", clicked],
     ["Going", responses.going],
     ["Interested", responses.interested],
     ["Not going", responses.declined],
+    ["Attended", attended],
     ["Emails", sending(deliveries.email)],
     ["Pushes", sending(deliveries.push)],
   ];

@@ -54,6 +54,7 @@ class Event(TenantDocument):
     schedule_version: int = 1  # increases when the time changes; makes old reminders no-ops
     change_version: int = 0  # the version that last changed the time or place
     going_count: int = 0
+    check_in_code: str | None = None  # made when a manager first asks for it
     created_by: PydanticObjectId
     updated_at: datetime = Field(default_factory=utcnow)
     published_at: datetime | None = None
@@ -90,6 +91,28 @@ class EventResponse(TenantDocument):
 
     class Settings:
         name = "event_responses"
+        indexes = [
+            IndexModel([("event_id", ASCENDING), ("user_id", ASCENDING)], unique=True),
+            IndexModel([("user_id", ASCENDING)]),
+        ]
+
+
+class CheckInMethod(StrEnum):
+    CODE = "code"  # typed, or scanned as a QR code
+    ONLINE = "online"  # opened the online link
+    MANUAL = "manual"
+    IMPORT = "import"
+
+
+class Attendance(TenantDocument):
+    """Someone who was there, whether or not they had responded. created_at is when they came."""
+
+    event_id: PydanticObjectId
+    user_id: PydanticObjectId
+    method: CheckInMethod
+
+    class Settings:
+        name = "attendance"
         indexes = [
             IndexModel([("event_id", ASCENDING), ("user_id", ASCENDING)], unique=True),
             IndexModel([("user_id", ASCENDING)]),

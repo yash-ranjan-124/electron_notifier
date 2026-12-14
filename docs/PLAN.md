@@ -171,7 +171,8 @@ docs/PLAN.md  docs/workday-setup.md
 | `users` | external_id, email, name, role, department, location, timezone, `workday_tags`, `self_tags`, groups, active, embedding, profile_hash | unique `org_id, external_id`; unique `org_id, email` |
 | `tags` | name, kind (skill / interest / group), aliases | unique `org_id, kind, name` |
 | `events` | title, description, category, tags, venue or online URL, `starts_at`, `ends_at`, timezone, capacity, audience rules, reminder offsets, status, `schedule_version`, embedding | `org_id, status, starts_at` |
-| `event_responses` | user, event, response (interested / going / declined), `attended_at`, check-in method | unique `event_id, user_id` |
+| `event_responses` | user, event, response (interested / going / declined) | unique `event_id, user_id` |
+| `attendance` | user, event, check-in method, time | unique `event_id, user_id` |
 | `preferences` | channel × message-type settings, muted tags, quiet hours | unique `user_id` |
 | `push_subscriptions` | user, endpoint, keys, user agent | unique `endpoint` |
 | `notifications` | user, event, type, title, body, reason, `read_at` | `user_id, created_at` |
@@ -329,8 +330,15 @@ Both are met. How it differs from sections 4 and 6:
 - Not built yet: alerts to admins about failed deliveries (Phase 7). Counts are shown on each event.
 
 ### Phase 4: Tracking and attendance
-- [ ] Signed click links, bot filtering, bounce webhooks
-- [ ] QR and code check-in, manual marking, CSV import
+- [x] Signed click links, bot filtering, bounce webhooks
+- [x] QR and code check-in, manual marking, CSV import
+
+How it differs from sections 5 and 8:
+
+- Attendance has its own collection instead of `attended_at` on responses, so people who come without answering are recorded too.
+- Check-in is open from one hour before the event until one hour after it. Managers can record attendance later as well.
+- Clicks within 5 seconds of delivery, or from a known scanner, are stored but marked as suspected bots and left out of the counts.
+- Bounce webhooks exist for SendGrid and Mailgun. They follow the providers' documentation but have not received a real report yet. Check one before relying on them.
 
 ### Phase 5: Analytics dashboard
 - [ ] Aggregations, charts, filters, export, small-group hiding

@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 import { request } from "../shared/api";
 import type { MyEvent, Response } from "../shared/types";
 import { Button, ErrorNote, formatLocal } from "../shared/ui";
+import { CheckInForm, eventKey } from "./CheckIn";
 
 const CHOICES: { value: Response; label: string }[] = [
   { value: "going", label: "Going" },
@@ -14,7 +15,7 @@ const CHOICES: { value: Response; label: string }[] = [
 export function EventPage() {
   const { id } = useParams();
   const client = useQueryClient();
-  const key = ["my-events", "one", id];
+  const key = eventKey(id);
   const event = useQuery({
     queryKey: key,
     queryFn: () => request<MyEvent>("GET", `/me/events/${id}`),
@@ -28,6 +29,11 @@ export function EventPage() {
     },
     // It may have filled up or been cancelled in the meantime.
     onError: () => client.invalidateQueries({ queryKey: key }),
+  });
+
+  const join = useMutation({
+    mutationFn: () => request<MyEvent>("POST", `/me/events/${id}/join`),
+    onSuccess: (saved) => client.setQueryData(key, saved),
   });
 
   if (event.error) return <ErrorNote error={event.error} />;
@@ -67,10 +73,14 @@ export function EventPage() {
                 href={item.online_url}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() => item.check_in_open && !item.attended && join.mutate()}
                 className="break-all text-indigo-700 underline"
               >
                 {item.online_url}
               </a>
+              {item.check_in_open && !item.attended && (
+                <span className="block text-slate-600">Opening the link checks you in.</span>
+              )}
             </dd>
           </>
         )}
@@ -93,6 +103,12 @@ export function EventPage() {
           </>
         )}
       </dl>
+      {item.attended && (
+        <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-900">
+          You are checked in.
+        </p>
+      )}
+      {item.check_in_open && !item.attended && item.venue && <CheckInForm eventId={item.id} />}
       {item.description && <p className="whitespace-pre-wrap">{item.description}</p>}
       {open && (
         <div>
@@ -117,7 +133,7 @@ export function EventPage() {
           </p>
         </div>
       )}
-      <ErrorNote error={respond.error} />
+      <ErrorNote error={respond.error ?? join.error} />
     </article>
   );
 }

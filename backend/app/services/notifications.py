@@ -13,6 +13,7 @@ A message is identified by its type and `occurrence`:
 
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, time, timedelta
+from email.utils import parseaddr
 from zoneinfo import ZoneInfo
 
 from beanie import PydanticObjectId
@@ -21,7 +22,7 @@ from pymongo import UpdateOne
 from app.channels.base import DeliveryRefusedError, SubscriptionGoneError
 from app.core.jobs import NewJob, PermanentJobError, enqueue_many
 from app.core.resources import Resources
-from app.core.security import create_unsubscribe_token
+from app.core.security import LinkPurpose, create_link_token
 from app.models.base import utcnow
 from app.models.event import Event, EventResponse, EventStatus, Response
 from app.models.job import Job
@@ -338,9 +339,9 @@ async def handle_deliver(resources: Resources, job: Job) -> None:
     sent = True
     try:
         if channel is Channel.EMAIL:
-            await _send_email(resources, delivery, notification, user, org, message)
+            await _send_email(resources, delivery, notification, user, message)
         else:
-            sent = await _send_push(resources, notification, event, message)
+            sent = await _send_push(resources, delivery, notification, event, message)
     except DeliveryRefusedError as exc:
         if exc.bad_address:
             await User.find_one({"_id": user.oid}).update({"$set": {"bounced_email": user.email}})
@@ -374,18 +375,24 @@ async def _reason_to_skip(
     return None
 
 
+def _click_path(resources: Resources, delivery: Delivery) -> str:
+    token = create_link_token(resources.settings, LinkPurpose.CLICK, delivery.oid)
+    return f"/api/v1/t/{token}"
+
+
 async def _send_email(
     resources: Resources,
     delivery: Delivery,
     notification: Notification,
     user: User,
-    org: Organization,
     message: Message,
 ) -> None:
-    base = resources.settings.app_url.rstrip("/")
+    settings = resources.settings
+    base = settings.app_url.rstrip("/")
     topic = TOPICS[notification.type]
-    token = create_unsubscribe_token(resources.settings, delivery.oid)
-    event_url = f"{base}/events/{notification.event_id}?org={org.slug}"
+    token = create_link_token(settings, LinkPurpose.UNSUBSCRIBE, delivery.oid)
+    event_url = f"{base}{_click_path(resources, delivery)}"
+    domain = parseaddr(settings.email_from)[1].rpartition("@")[2]
     stop_url = f"{base}/unsubscribe#{token}"
     await resources.mailer.send(
         user.email,
@@ -393,6 +400,8 @@ async def _send_email(
         email_text(message, event_url, stop_url, topic),
         email_html(message, event_url, stop_url, topic),
         {
+            # Bounce reports quote it, see channels.email_reports.
+            "Message-ID": f"<{delivery.oid}@{domain}>",
             # One-click unsubscribe in the mail program, RFC 8058.
             "List-Unsubscribe": f"<{base}/api/v1/unsubscribe/{token}>",
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
@@ -401,7 +410,11 @@ async def _send_email(
 
 
 async def _send_push(
-    resources: Resources, notification: Notification, event: Event, message: Message
+    resources: Resources,
+    delivery: Delivery,
+    notification: Notification,
+    event: Event,
+    message: Message,
 ) -> bool:
     """Send to each of the person's browsers. Returns False if none is left.
 
@@ -412,6 +425,7 @@ async def _send_push(
         "title": message.title[:200],
         "body": message.body[:500],
         "url": f"/events/{event.oid}",
+        "track": _click_path(resources, delivery),
         "tag": str(notification.oid),
     }
     started = notification.type is MessageType.STARTING
