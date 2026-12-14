@@ -232,3 +232,7 @@ The security review was our own, not an independent audit.
 ## 🕰 Previous version
 
 The original Node and Socket.IO prototype is at the [`legacy-node`](https://github.com/yash-ranjan-124/electron_notifier/tree/legacy-node) tag.
+
+## 📄 License
+
+[MIT](LICENSE) © 2026 Yashasvi Ranjan

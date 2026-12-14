@@ -44,7 +44,8 @@ export function Shell({
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
           <span className="font-semibold">{me.organization}</span>
-          <nav className="flex flex-wrap gap-4 text-sm">
+          {/* Organizers have too many links to share a line with the account menu. */}
+          <nav className={`flex flex-wrap gap-4 text-sm ${admin ? "order-last w-full pt-1" : ""}`}>
             {links.map(({ to, label }) => (
               <NavLink key={to} to={to} className={linkClass}>
                 {label}
