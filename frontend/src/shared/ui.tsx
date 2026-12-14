@@ -98,3 +98,30 @@ export function TimezoneSelect({
     </select>
   );
 }
+
+export function Pager({
+  page,
+  size,
+  total,
+  onPage,
+}: {
+  page: number;
+  size: number;
+  total: number;
+  onPage: (page: number) => void;
+}) {
+  if (total <= size) return null;
+  return (
+    <div className="mt-4 flex items-center gap-3 text-sm">
+      <Button look="secondary" disabled={page === 1} onClick={() => onPage(page - 1)}>
+        Previous
+      </Button>
+      <span>
+        Page {page} of {Math.ceil(total / size)}
+      </span>
+      <Button look="secondary" disabled={page * size >= total} onClick={() => onPage(page + 1)}>
+        Next
+      </Button>
+    </div>
+  );
+}

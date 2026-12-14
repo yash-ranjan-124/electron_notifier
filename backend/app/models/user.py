@@ -24,7 +24,16 @@ class User(TenantDocument):
     role: Role = Role.EMPLOYEE
     active: bool = True
     password_hash: str | None = None
+    disabled_by_admin: bool = False  # a Workday sync must not reactivate them
     external_id: str | None = None  # Workday worker ID
+    department: str | None = None
+    location: str | None = None
+    job_title: str | None = None
+    timezone: str | None = None
+    locale: str | None = None
+    # Kept apart, so a sync never overwrites what an employee chose.
+    workday_tags: list[PydanticObjectId] = []
+    self_tags: list[PydanticObjectId] = []
 
     class Settings:
         name = "users"
@@ -35,6 +44,8 @@ class User(TenantDocument):
                 unique=True,
                 partialFilterExpression={"external_id": {"$type": "string"}},
             ),
+            IndexModel([("org_id", ASCENDING), ("workday_tags", ASCENDING)]),
+            IndexModel([("org_id", ASCENDING), ("self_tags", ASCENDING)]),
         ]
 
 

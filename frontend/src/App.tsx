@@ -2,9 +2,12 @@ import { Navigate, Route, Routes } from "react-router";
 
 import { AdminLayout, SignOut } from "./admin/AdminLayout";
 import { CategoriesPage } from "./admin/CategoriesPage";
+import { EmployeesPage } from "./admin/EmployeesPage";
 import { EventEditorPage } from "./admin/EventEditorPage";
 import { EventListPage } from "./admin/EventListPage";
 import { SettingsPage } from "./admin/SettingsPage";
+import { TagsPage } from "./admin/TagsPage";
+import { WorkdayPage } from "./admin/WorkdayPage";
 import { SetPasswordPage, VerifyPage } from "./auth/LinkPages";
 import { LoginPage } from "./auth/LoginPage";
 import { isAdmin, isEventManager, useMe } from "./shared/session";
@@ -49,7 +52,14 @@ function SignedIn() {
         <Route path="events/new" element={<EventEditorPage />} />
         <Route path="events/:id" element={<EventEditorPage />} />
         <Route path="categories" element={<CategoriesPage />} />
-        {isAdmin(me.data) && <Route path="settings" element={<SettingsPage />} />}
+        {isAdmin(me.data) && (
+          <>
+            <Route path="employees" element={<EmployeesPage />} />
+            <Route path="tags" element={<TagsPage />} />
+            <Route path="workday" element={<WorkdayPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+          </>
+        )}
       </Route>
       <Route path="*" element={<Navigate to="/admin/events" replace />} />
     </Routes>

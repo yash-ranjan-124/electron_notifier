@@ -1,7 +1,10 @@
 import os
 import re
+import sys
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -84,6 +87,29 @@ def mailer(resources: Resources) -> FakeMailer:
     mailer = FakeMailer()
     resources.mailer = mailer
     return mailer
+
+
+def _load_mock_workday() -> Any:
+    path = Path(__file__).parents[2] / "mock_workday" / "main.py"
+    spec = spec_from_file_location("mock_workday_main", path)
+    assert spec and spec.loader
+    module = module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+async def workday(resources: Resources) -> AsyncIterator[AsyncClient]:
+    """The mock Workday with fresh data. The real connector talks to it."""
+    mock = _load_mock_workday()
+    original = resources.http
+    async with AsyncClient(
+        transport=ASGITransport(app=mock.app), base_url="http://mock-workday:8100"
+    ) as client:
+        resources.http = client
+        yield client
+    resources.http = original
 
 
 @pytest.fixture

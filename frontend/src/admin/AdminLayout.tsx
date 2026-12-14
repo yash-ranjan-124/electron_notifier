@@ -23,7 +23,14 @@ export function AdminLayout({ me }: { me: Me }) {
   const links = [
     { to: "/admin/events", label: "Events" },
     { to: "/admin/categories", label: "Categories" },
-    ...(isAdmin(me) ? [{ to: "/admin/settings", label: "Settings" }] : []),
+    ...(isAdmin(me)
+      ? [
+          { to: "/admin/employees", label: "Employees" },
+          { to: "/admin/tags", label: "Tags" },
+          { to: "/admin/workday", label: "Workday" },
+          { to: "/admin/settings", label: "Settings" },
+        ]
+      : []),
   ];
   return (
     <>

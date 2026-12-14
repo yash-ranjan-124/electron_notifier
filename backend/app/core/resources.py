@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from beanie import init_beanie
+from httpx2 import AsyncClient
 from pymongo import AsyncMongoClient
 from redis.asyncio import Redis
 
@@ -28,6 +29,7 @@ class Resources:
         self.db = self.mongo[settings.mongo_database]
         self.redis: Redis = Redis.from_url(settings.redis_url)
         self.mailer: Mailer = SmtpMailer(settings)
+        self.http = AsyncClient(timeout=30)
 
     async def init_models(self) -> None:
         """Bind the document models to this database and create their indexes."""
@@ -42,6 +44,7 @@ class Resources:
         return {"mongodb": mongo_ok, "redis": redis_ok}
 
     async def close(self) -> None:
+        await self.http.aclose()
         await self.redis.aclose()
         await self.mongo.close()
 

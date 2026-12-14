@@ -4,7 +4,17 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import auth, categories, events, health, organizations, timezones, users
+from app.api.v1 import (
+    auth,
+    categories,
+    events,
+    health,
+    organizations,
+    tags,
+    timezones,
+    users,
+    workday,
+)
 from app.core.config import Settings, get_settings
 from app.core.resources import open_resources
 
@@ -29,7 +39,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     v1 = APIRouter(prefix="/api/v1")
-    for module in (health, auth, organizations, timezones, users, categories, events):
+    modules = (health, auth, organizations, timezones, users, tags, workday, categories, events)
+    for module in modules:
         v1.include_router(module.router)
     app.include_router(v1)
     return app

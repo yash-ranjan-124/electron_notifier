@@ -1,4 +1,5 @@
-from typing import Annotated, Literal
+import re
+from typing import Annotated, Any, Literal
 
 from beanie import PydanticObjectId
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
@@ -7,6 +8,8 @@ from pymongo.errors import DuplicateKeyError
 
 from app.api.deps import AdminDep, ResourcesDep
 from app.api.types import Name
+from app.core.tenancy import Tenant
+from app.models.tag import Tag, TagKind
 from app.models.user import Role, TokenPurpose, User
 from app.services.auth import normalize_email, revoke_access, send_link
 
@@ -27,12 +30,22 @@ class UserUpdate(BaseModel):
     active: bool
 
 
+class UserTag(BaseModel):
+    kind: TagKind
+    name: str
+
+
 class UserOut(BaseModel):
     id: PydanticObjectId
     name: str
     email: str
     role: Role
     active: bool
+    department: str | None
+    location: str | None
+    job_title: str | None
+    from_workday: bool
+    tags: list[UserTag]
 
 
 class UserPage(BaseModel):
@@ -40,20 +53,45 @@ class UserPage(BaseModel):
     total: int
 
 
-def _out(user: User) -> UserOut:
-    return UserOut.model_validate(user, from_attributes=True)
+async def _out(tenant: Tenant, users: list[User]) -> list[UserOut]:
+    ids = {tag_id for user in users for tag_id in (*user.workday_tags, *user.self_tags)}
+    found = await tenant.find(Tag, {"_id": {"$in": list(ids)}}).to_list()
+    tags = {tag.oid: UserTag(kind=tag.kind, name=tag.name) for tag in found}
+    result = []
+    for user in users:
+        own = [tags[i] for i in {*user.workday_tags, *user.self_tags} if i in tags]
+        result.append(
+            UserOut(
+                id=user.oid,
+                name=user.name,
+                email=user.email,
+                role=user.role,
+                active=user.active,
+                department=user.department,
+                location=user.location,
+                job_title=user.job_title,
+                from_workday=user.external_id is not None,
+                tags=sorted(own, key=lambda tag: (tag.kind, tag.name.casefold())),
+            )
+        )
+    return result
 
 
 @router.get("")
 async def list_users(
     tenant: AdminDep,
+    search: Annotated[str, Query(max_length=100)] = "",
     page: Annotated[int, Query(ge=1)] = 1,
     size: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> UserPage:
-    found = tenant.find(User)
+    query: dict[str, Any] = {}
+    if text := search.strip():
+        pattern = {"$regex": re.escape(text), "$options": "i"}
+        query["$or"] = [{"name": pattern}, {"email": pattern}, {"department": pattern}]
+    found = tenant.find(User, query)
     total = await found.count()
     users = await found.sort("name", "_id").skip((page - 1) * size).limit(size).to_list()
-    return UserPage(items=[_out(user) for user in users], total=total)
+    return UserPage(items=await _out(tenant, users), total=total)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -70,7 +108,7 @@ async def invite(
     await tenant.audit("user.create", user.oid)
     if user.role is not Role.EMPLOYEE:
         tasks.add_task(send_link, resources, user, TokenPurpose.SET_PASSWORD)
-    return _out(user)
+    return (await _out(tenant, [user]))[0]
 
 
 @router.put("/{user_id}")
@@ -80,8 +118,9 @@ async def update(user_id: PydanticObjectId, body: UserUpdate, tenant: AdminDep) 
         raise HTTPException(status.HTTP_409_CONFLICT, "You cannot change your own access")
     if user.role is Role.PLATFORM_ADMIN:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Platform admins cannot be changed here")
-    await User.find_one({"_id": user.oid}).update({"$set": body.model_dump()})
+    changes = {**body.model_dump(), "disabled_by_admin": not body.active}
+    await User.find_one({"_id": user.oid}).update({"$set": changes})
     if not body.active:
         await revoke_access(user)
     await tenant.audit("user.update", user.oid)
-    return _out(await tenant.get(User, user_id))
+    return (await _out(tenant, [await tenant.get(User, user_id)]))[0]

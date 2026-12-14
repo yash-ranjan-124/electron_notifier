@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from app.api.types import TIMEZONES
 from app.models.organization import Organization
+from app.models.tag import Tag, TagKind
 from app.models.user import Role, User
 from tests.conftest import (
     Browser,
@@ -58,6 +59,8 @@ async def test_other_organizations_documents_are_not_found(
     event = (await admin.post("/events", json=event_body())).json()
     category = (await admin.post("/categories", json={"name": "Tech"})).json()
     user = await make_user(acme, Role.EMPLOYEE, "emp@example.com")
+    tag = Tag(org_id=acme.organization.oid, kind=TagKind.SKILL, name="Python", keys=["python"])
+    await tag.insert()
     requests: dict[tuple[str, str], tuple[str, object]] = {
         ("GET", "/events/{event_id}"): (event["id"], None),
         ("PUT", "/events/{event_id}"): (event["id"], event_body(version=1)),
@@ -66,6 +69,7 @@ async def test_other_organizations_documents_are_not_found(
         ("POST", "/events/{event_id}/cancel"): (event["id"], {"version": 1}),
         ("PUT", "/categories/{category_id}"): (category["id"], {"name": "Mine"}),
         ("DELETE", "/categories/{category_id}"): (category["id"], None),
+        ("PUT", "/tags/{tag_id}"): (str(tag.id), {"name": "Mine"}),
         ("PUT", "/users/{user_id}"): (str(user.id), {"role": "org_admin", "active": True}),
     }
     with_ids = {(m, p.removeprefix("/api/v1")) for m, p in operations(running_app) if "{" in p}

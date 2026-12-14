@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 
 import { request } from "../shared/api";
 import type { EventPage } from "../shared/types";
-import { Button, ErrorNote, StatusBadge, inputClass } from "../shared/ui";
+import { ErrorNote, Pager, StatusBadge, inputClass } from "../shared/ui";
 
 const PAGE_SIZE = 20;
 
@@ -98,22 +98,8 @@ export function EventListPage() {
           </table>
         </div>
       )}
-      {events.data && events.data.total > PAGE_SIZE && (
-        <div className="mt-4 flex items-center gap-3 text-sm">
-          <Button look="secondary" disabled={page === 1} onClick={() => go(page - 1)}>
-            Previous
-          </Button>
-          <span>
-            Page {page} of {Math.ceil(events.data.total / PAGE_SIZE)}
-          </span>
-          <Button
-            look="secondary"
-            disabled={page * PAGE_SIZE >= events.data.total}
-            onClick={() => go(page + 1)}
-          >
-            Next
-          </Button>
-        </div>
+      {events.data && (
+        <Pager page={page} size={PAGE_SIZE} total={events.data.total} onPage={go} />
       )}
     </>
   );

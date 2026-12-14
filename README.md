@@ -2,7 +2,7 @@
 
 Matches employees to company events using their Workday skills, interests and groups, then notifies them by email, in-app message and browser push.
 
-**Status:** Phase 1 of the [implementation plan](docs/PLAN.md). Organizations, sign-in, roles, and creating and managing events work. Workday sync and notifications do not exist yet, so publishing an event tells nobody.
+**Status:** Phase 2 of the [implementation plan](docs/PLAN.md). Organizations, sign-in, event management and Workday sync work. Notifications do not exist yet, so publishing an event tells nobody. The sync has only been tested against the mock Workday.
 
 ## Run everything
 
@@ -15,7 +15,18 @@ docker compose exec api python -m app.cli seed-demo   # in a second terminal, on
 
 Sign in at http://localhost:5173 with organization `demo`, email `admin@example.com` and password `demo-password`.
 
-Outside development, set `ENVIRONMENT=production` and a private `SECRET_KEY`, then create the first administrator with `python -m app.cli create-platform-admin`.
+To load 500 sample employees, open **Workday** and connect the mock server:
+
+| Field | Value |
+|---|---|
+| Token address | `http://mock-workday:8100/ccx/oauth2/demo/token` |
+| Report address | `http://mock-workday:8100/ccx/service/customreport2/demo/isu/Event_Notifier` |
+| Client ID, client secret, refresh token | `mock-client`, `mock-secret`, `mock-refresh-token` |
+| Fetch changes every day | On |
+
+Use `localhost` instead of `mock-workday` when you run the API outside Docker. To connect a real tenant, see [docs/workday-setup.md](docs/workday-setup.md).
+
+Outside development, set `ENVIRONMENT=production`, a private `SECRET_KEY` and private `ENCRYPTION_KEYS`, then create the first administrator with `python -m app.cli create-platform-admin`.
 
 | Service | Address |
 |---|---|
@@ -34,6 +45,9 @@ uv run uvicorn app.main:app --reload   # API
 uv run python -m app.worker            # worker
 uv run pytest                          # needs MongoDB and Redis; add -m "not integration" without them
 uv run ruff check . && uv run mypy
+
+cd mock_workday
+uv run uvicorn main:app --port 8100    # mock Workday
 
 cd frontend
 npm install

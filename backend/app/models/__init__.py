@@ -1,6 +1,21 @@
 from app.models.audit import AuditLog
 from app.models.event import Event, EventCategory
+from app.models.job import Job
 from app.models.organization import Organization
+from app.models.tag import Tag
 from app.models.user import EmailToken, Session, User
+from app.models.workday import SyncRun, WorkdayConnection
 
-DOCUMENT_MODELS = [Organization, User, Session, EmailToken, EventCategory, Event, AuditLog]
+DOCUMENT_MODELS = [
+    Organization,
+    User,
+    Session,
+    EmailToken,
+    EventCategory,
+    Event,
+    AuditLog,
+    Job,
+    Tag,
+    WorkdayConnection,
+    SyncRun,
+]

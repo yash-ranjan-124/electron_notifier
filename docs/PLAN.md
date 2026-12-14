@@ -304,15 +304,13 @@ Each phase ends with working, tested software.
 
 **Done when:** an admin can create a draft event and cross-organization tests pass. Both are met.
 
-Inviting users and changing roles has an API only; its screen comes with the employee screens in Phase 2.
-
 ### Phase 2: Workday sync
-- [ ] Mock server and seed data
-- [ ] RaaS connector, encrypted credentials, job runner with leases
-- [ ] Sync rules from section 3, tag aliases
-- [ ] Workday settings and employee screens; `docs/workday-setup.md`
+- [x] Mock server and seed data
+- [x] RaaS connector, encrypted credentials, job runner with leases
+- [x] Sync rules from section 3, tag aliases
+- [x] Workday settings and employee screens; `docs/workday-setup.md`
 
-**Done when:** 500 mock employees sync, a second run changes nothing, and leavers are deactivated safely.
+**Done when:** 500 mock employees sync, a second run changes nothing, and leavers are deactivated safely. All three are met against the mock server.
 
 ### Phase 3: Notifications and reminders
 - [ ] Tag-based audience matching and preview

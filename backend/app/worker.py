@@ -1,19 +1,40 @@
 """Background worker entry point: python -m app.worker
 
-For now it marks ended events as completed. The job runner arrives in Phase 2.
+Runs queued jobs, starts scheduled Workday syncs and marks ended events as completed.
 """
 
 import asyncio
 import logging
 
 from app.core.config import get_settings
+from app.core.jobs import Handler, run_forever
 from app.core.resources import open_resources
 from app.services.events import complete_ended_events
+from app.services.sync import JOB_TYPE as SYNC_JOB
+from app.services.sync import handle_sync_job, schedule_due_syncs
 
 logger = logging.getLogger(__name__)
 
 RETRY_SECONDS = 3
 TICK_SECONDS = 60
+PARALLEL_JOBS = 4
+
+HANDLERS: dict[str, Handler] = {SYNC_JOB: handle_sync_job}
+
+
+async def tick() -> None:
+    if count := await complete_ended_events():
+        logger.info("Marked %d events as completed", count)
+    await schedule_due_syncs()
+
+
+async def tick_forever() -> None:
+    while True:
+        try:
+            await tick()
+        except Exception:
+            logger.exception("Scheduled work failed")
+        await asyncio.sleep(TICK_SECONDS)
 
 
 async def run() -> None:
@@ -22,13 +43,10 @@ async def run() -> None:
             await asyncio.sleep(RETRY_SECONDS)
         await resources.init_models()
         logger.info("Worker ready")
-        while True:
-            try:
-                if count := await complete_ended_events():
-                    logger.info("Marked %d events as completed", count)
-            except Exception:
-                logger.exception("Could not complete ended events")
-            await asyncio.sleep(TICK_SECONDS)
+        async with asyncio.TaskGroup() as group:
+            group.create_task(tick_forever())
+            for _ in range(PARALLEL_JOBS):
+                group.create_task(run_forever(resources, HANDLERS))
 
 
 if __name__ == "__main__":
