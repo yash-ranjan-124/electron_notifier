@@ -10,8 +10,14 @@ export function rememberPlace(path: string) {
 export function rememberedPlace(): string | null {
   const saved = localStorage.getItem(KEY);
   if (!saved) return null;
-  const { path, at } = JSON.parse(saved) as { path: string; at: number };
-  return Date.now() - at < MAX_AGE ? path : null;
+  try {
+    const { path, at } = JSON.parse(saved) as { path: unknown; at: number };
+    // Only a page of this app: "//host" would name another site.
+    const ours = typeof path === "string" && path.startsWith("/") && !path.startsWith("//");
+    return ours && Date.now() - at < MAX_AGE ? path : null;
+  } catch {
+    return null; // something else wrote there
+  }
 }
 
 export function forgetPlace() {

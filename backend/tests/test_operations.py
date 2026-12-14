@@ -159,7 +159,7 @@ async def test_no_alert_once_a_later_sync_worked(
     org_id = acme.organization.oid
     earlier = utcnow() - timedelta(hours=2)
     await SyncRun(
-        org_id=org_id, kind=SyncKind.FULL, status=SyncStatus.FAILED, created_at=earlier
+        org_id=org_id, kind=SyncKind.FULL, status=SyncStatus.FAILED, started_at=earlier
     ).insert()
     await SyncRun(org_id=org_id, kind=SyncKind.FULL, status=SyncStatus.SUCCEEDED).insert()
     await send_alerts(resources, utcnow())

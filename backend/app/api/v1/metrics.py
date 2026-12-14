@@ -36,7 +36,7 @@ async def _lines(resources: Resources) -> list[str]:
         {"status": DeliveryStatus.FAILED.value, "finished_at": {"$gte": day}}
     ).count()
     syncs = await SyncRun.find(
-        {"status": SyncStatus.FAILED.value, "created_at": {"$gte": day}}
+        {"status": SyncStatus.FAILED.value, "started_at": {"$gte": day}}
     ).count()
     beat = await resources.redis.get(HEARTBEAT_KEY)
     age = now.timestamp() - float(beat) if beat else -1

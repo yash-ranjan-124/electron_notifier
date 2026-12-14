@@ -209,6 +209,7 @@ backend/        API, worker, tests
 frontend/       organizer screens and employee portal
 mock_workday/   a stand-in for a Workday tenant
 docs/           guides, plan and screenshots
+e2e/            browser tests (see e2e/README.md)
 scripts/        backup and restore
 ```
 
