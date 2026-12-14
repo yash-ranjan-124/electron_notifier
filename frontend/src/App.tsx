@@ -1,40 +1,57 @@
-import { useQuery } from "@tanstack/react-query";
+import { Navigate, Route, Routes } from "react-router";
 
-type Readiness = { ready: boolean; dependencies: Record<string, boolean> };
-
-async function fetchReadiness(): Promise<Readiness> {
-  const response = await fetch("/api/v1/health/ready");
-  // 503 still carries a body naming the unreachable dependency.
-  if (!response.ok && response.status !== 503) {
-    throw new Error(`Unexpected status ${response.status}`);
-  }
-  return response.json();
-}
+import { AdminLayout, SignOut } from "./admin/AdminLayout";
+import { CategoriesPage } from "./admin/CategoriesPage";
+import { EventEditorPage } from "./admin/EventEditorPage";
+import { EventListPage } from "./admin/EventListPage";
+import { SettingsPage } from "./admin/SettingsPage";
+import { SetPasswordPage, VerifyPage } from "./auth/LinkPages";
+import { LoginPage } from "./auth/LoginPage";
+import { isAdmin, isEventManager, useMe } from "./shared/session";
+import { Button } from "./shared/ui";
 
 export function App() {
-  const { data, isPending, isError } = useQuery({
-    queryKey: ["readiness"],
-    queryFn: fetchReadiness,
-    retry: false,
-    refetchInterval: 10_000,
-  });
-
   return (
-    <main className="mx-auto max-w-xl p-8">
-      <h1 className="text-2xl font-semibold">Event Notifier</h1>
-      <section aria-live="polite" className="mt-4">
-        {isPending && <p>Checking services…</p>}
-        {isError && <p>The API is unreachable.</p>}
-        {data && (
-          <ul>
-            {Object.entries(data.dependencies).map(([name, ok]) => (
-              <li key={name}>
-                {name}: {ok ? "connected" : "unreachable"}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </main>
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/verify" element={<VerifyPage />} />
+      <Route path="/set-password" element={<SetPasswordPage />} />
+      <Route path="*" element={<SignedIn />} />
+    </Routes>
+  );
+}
+
+function SignedIn() {
+  const me = useMe();
+  if (me.isPending) return <p className="p-8">Loading…</p>;
+  if (me.isError) {
+    return (
+      <main className="space-y-3 p-8">
+        <p role="alert">The server is unreachable.</p>
+        <Button onClick={() => me.refetch()}>Try again</Button>
+      </main>
+    );
+  }
+  if (!me.data) return <Navigate to="/login" replace />;
+  if (!isEventManager(me.data)) {
+    return (
+      <main className="space-y-3 p-8">
+        <h1 className="text-xl font-semibold">Hello {me.data.name}</h1>
+        <p>You are signed in. Your events will appear here in a later release.</p>
+        <SignOut />
+      </main>
+    );
+  }
+  return (
+    <Routes>
+      <Route path="/admin" element={<AdminLayout me={me.data} />}>
+        <Route path="events" element={<EventListPage />} />
+        <Route path="events/new" element={<EventEditorPage />} />
+        <Route path="events/:id" element={<EventEditorPage />} />
+        <Route path="categories" element={<CategoriesPage />} />
+        {isAdmin(me.data) && <Route path="settings" element={<SettingsPage />} />}
+      </Route>
+      <Route path="*" element={<Navigate to="/admin/events" replace />} />
+    </Routes>
   );
 }

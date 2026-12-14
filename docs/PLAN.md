@@ -297,12 +297,14 @@ Each phase ends with working, tested software.
 **Still to confirm:** the compose stack and the CI workflow have not been run yet.
 
 ### Phase 1: Organizations, sign-in, events
-- [ ] Models, indexes, tenancy layer, roles, audit log
-- [ ] Admin password and employee magic-link sign-in, with rate limits
-- [ ] Event and category CRUD, state transitions
-- [ ] Admin shell, event list and editor
+- [x] Models, indexes, tenancy layer, roles, audit log
+- [x] Admin password and employee magic-link sign-in, with rate limits
+- [x] Event and category CRUD, state transitions
+- [x] Admin shell, event list and editor
 
-**Done when:** an admin can create a draft event and cross-organization tests pass.
+**Done when:** an admin can create a draft event and cross-organization tests pass. Both are met.
+
+Inviting users and changing roles has an API only; its screen comes with the employee screens in Phase 2.
 
 ### Phase 2: Workday sync
 - [ ] Mock server and seed data

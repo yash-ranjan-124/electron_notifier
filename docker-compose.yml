@@ -3,6 +3,7 @@ x-backend: &backend
   environment:
     MONGO_URL: mongodb://mongo:27017/?replicaSet=rs0
     REDIS_URL: redis://redis:6379/0
+    SMTP_HOST: mailpit
   depends_on:
     mongo: { condition: service_healthy }
     redis: { condition: service_healthy }

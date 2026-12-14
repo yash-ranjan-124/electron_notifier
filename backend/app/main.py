@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import health
+from app.api.v1 import auth, categories, events, health, organizations, timezones, users
 from app.core.config import Settings, get_settings
 from app.core.resources import open_resources
 
@@ -15,6 +15,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with open_resources(settings) as resources:
+            await resources.init_models()
             app.state.resources = resources
             yield
 
@@ -28,7 +29,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     v1 = APIRouter(prefix="/api/v1")
-    v1.include_router(health.router)
+    for module in (health, auth, organizations, timezones, users, categories, events):
+        v1.include_router(module.router)
     app.include_router(v1)
     return app
 

@@ -1,22 +1,24 @@
-from collections.abc import Iterator
-
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
+from app.core.resources import Resources
 from app.main import create_app
+from tests.conftest import new_browser
 
 
 @pytest.fixture
-def offline_client() -> Iterator[TestClient]:
-    """An app whose dependencies point at a closed port."""
+def offline_client() -> TestClient:
+    """A running app that has lost its dependencies."""
     settings = Settings(
         environment="test",
         mongo_url="mongodb://127.0.0.1:1/?directConnection=true",
         redis_url="redis://127.0.0.1:1/0",
     )
-    with TestClient(create_app(settings)) as client:
-        yield client
+    app = create_app(settings)
+    app.state.resources = Resources(settings)
+    return TestClient(app)
 
 
 def test_live_does_not_need_dependencies(offline_client: TestClient) -> None:
@@ -42,8 +44,7 @@ def test_cors_rejects_unknown_origins(offline_client: TestClient) -> None:
 
 
 @pytest.mark.integration
-def test_ready_with_real_dependencies() -> None:
-    with TestClient(create_app(get_settings())) as client:
-        response = client.get("/api/v1/health/ready")
+async def test_ready_with_real_dependencies(running_app: FastAPI) -> None:
+    response = await new_browser(running_app).get("/health/ready")
     assert response.status_code == 200
     assert response.json()["ready"] is True

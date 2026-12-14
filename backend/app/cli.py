@@ -1,0 +1,70 @@
+"""Setup commands.
+
+python -m app.cli create-platform-admin --email you@example.com --name "Your Name"
+python -m app.cli seed-demo
+"""
+
+import argparse
+import asyncio
+import getpass
+import sys
+
+from pymongo.errors import DuplicateKeyError
+
+from app.core.config import get_settings
+from app.core.resources import open_resources
+from app.core.security import hash_password
+from app.models.user import Role
+from app.services.organizations import create_organization
+
+DEMO_PASSWORD = "demo-password"  # noqa: S105
+
+
+async def _create(slug: str, org_name: str, name: str, email: str, password: str) -> None:
+    async with open_resources(get_settings()) as resources:
+        await resources.init_models()
+        try:
+            await create_organization(
+                resources.mongo,
+                name=org_name,
+                slug=slug,
+                timezone="UTC",
+                admin_name=name,
+                admin_email=email,
+                admin_role=Role.PLATFORM_ADMIN,
+                password_hash=await hash_password(password),
+            )
+        except DuplicateKeyError:
+            sys.exit(f"Organization '{slug}' already exists; nothing changed.")
+    print(f"Created. Sign in with organization '{slug}' and email {email}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="app.cli")
+    commands = parser.add_subparsers(dest="command", required=True)
+    admin = commands.add_parser("create-platform-admin", help="create the first administrator")
+    admin.add_argument("--email", required=True)
+    admin.add_argument("--name", required=True)
+    admin.add_argument("--organization", default="platform", help="short name used to sign in")
+    commands.add_parser("seed-demo", help="create a demo organization (not in production)")
+    args = parser.parse_args()
+
+    if args.command == "seed-demo":
+        if get_settings().is_production:
+            sys.exit("seed-demo uses a public password and is disabled in production.")
+        asyncio.run(
+            _create("demo", "Demo Company", "Demo Admin", "admin@example.com", DEMO_PASSWORD)
+        )
+        print(f"Password: {DEMO_PASSWORD}")
+        return
+
+    password = getpass.getpass("Password (12 characters or more): ")
+    if len(password) < 12:
+        sys.exit("The password is too short.")
+    if password != getpass.getpass("Repeat password: "):
+        sys.exit("The passwords do not match.")
+    asyncio.run(_create(args.organization.lower(), "Platform", args.name, args.email, password))
+
+
+if __name__ == "__main__":
+    main()

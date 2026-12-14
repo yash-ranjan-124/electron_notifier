@@ -6,10 +6,13 @@ from collections.abc import AsyncIterator, Awaitable
 from contextlib import asynccontextmanager
 from typing import Any
 
+from beanie import init_beanie
 from pymongo import AsyncMongoClient
 from redis.asyncio import Redis
 
+from app.channels.email import Mailer, SmtpMailer
 from app.core.config import Settings
+from app.models import DOCUMENT_MODELS
 
 logger = logging.getLogger(__name__)
 
@@ -18,11 +21,17 @@ CHECK_TIMEOUT_SECONDS = 2
 
 class Resources:
     def __init__(self, settings: Settings) -> None:
+        self.settings = settings
         self.mongo: AsyncMongoClient[dict[str, Any]] = AsyncMongoClient(
             settings.mongo_url, tz_aware=True, serverSelectionTimeoutMS=5000
         )
         self.db = self.mongo[settings.mongo_database]
         self.redis: Redis = Redis.from_url(settings.redis_url)
+        self.mailer: Mailer = SmtpMailer(settings)
+
+    async def init_models(self) -> None:
+        """Bind the document models to this database and create their indexes."""
+        await init_beanie(database=self.db, document_models=DOCUMENT_MODELS)
 
     async def check(self) -> dict[str, bool]:
         """Report which dependencies are reachable."""
