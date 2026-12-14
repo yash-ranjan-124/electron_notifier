@@ -20,6 +20,7 @@ from app.models.notification import (
 from app.models.tag import Tag
 from app.models.user import User
 from app.services import events
+from app.services.analytics import too_few
 from app.services.audience import Matcher, matching_people
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -229,7 +230,7 @@ class Activity(BaseModel):
     announced: int  # people told that the event exists
     responses: dict[Response, int]
     deliveries: dict[Channel, dict[DeliveryStatus, int]]
-    clicked: int  # people who opened the event from any message
+    clicked: int | None  # people who opened a message; None when too few were told
     attended: int
 
 
@@ -259,6 +260,6 @@ async def activity(event_id: PydanticObjectId, tenant: EventManagerDep) -> Activ
         announced=announced,
         responses=responses,
         deliveries=deliveries,
-        clicked=len(clicked),
+        clicked=None if too_few(announced) else len(clicked),
         attended=await tenant.find(Attendance, {"event_id": event.oid}).count(),
     )

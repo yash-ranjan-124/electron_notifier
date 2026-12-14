@@ -31,6 +31,12 @@ pytestmark = pytest.mark.integration
 
 __all__ = ["people"]  # a fixture
 
+
+@pytest.fixture(autouse=True)
+def show_small_groups(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.services.analytics.MIN_GROUP", 1)
+
+
 EDGE = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/140.0"}
 
 

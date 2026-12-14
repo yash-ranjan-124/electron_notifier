@@ -2,7 +2,7 @@
 
 Matches employees to company events using their Workday skills, interests and groups, then notifies them by email, in-app message and browser push.
 
-**Status:** Phase 4 of the [implementation plan](docs/PLAN.md). Publishing an event tells matching employees by email, in the app and by browser push. People who answer Going or Interested get reminders and hear about changes. At the event they check in with a QR code, a typed code or the online link; managers can also mark people by hand or import a list. Clicks in messages are counted. The analytics dashboard and AI recommendations are not built yet. The Workday sync has only been tested against the mock server, and bounce reports only with messages made by our own tests.
+**Status:** Phase 5 of the [implementation plan](docs/PLAN.md). Publishing an event tells matching employees by email, in the app and by browser push. People who answer Going or Interested get reminders and hear about changes. At the event they check in with a QR code, a typed code or the online link; managers can also mark people by hand or import a list. Clicks in messages are counted, and **Analytics** shows how many people opened, answered and came, with a CSV download. AI recommendations are not built yet. The Workday sync has only been tested against the mock server, and bounce reports only with messages made by our own tests.
 
 ## Run everything
 

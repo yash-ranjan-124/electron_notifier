@@ -5,6 +5,7 @@ import type { Me } from "../shared/types";
 export function AdminLayout({ me }: { me: Me }) {
   const links = [
     { to: "/admin/events", label: "Events" },
+    { to: "/admin/analytics", label: "Analytics" },
     { to: "/admin/categories", label: "Categories" },
     ...(isAdmin(me)
       ? [

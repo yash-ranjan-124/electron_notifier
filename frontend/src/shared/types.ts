@@ -74,7 +74,7 @@ export type Activity = {
   announced: number;
   responses: Record<Response, number>;
   deliveries: Record<"email" | "push", Record<"pending" | "sent" | "skipped" | "failed", number>>;
-  clicked: number;
+  clicked: number | null; // null when too few people were told to show it
   attended: number;
 };
 
@@ -177,4 +177,39 @@ export type ImportResult = {
   already: number;
   unknown_count: number;
   unknown: string[];
+};
+
+/** Described at Figures in backend/app/services/analytics.py. */
+export type Figures = {
+  told: number;
+  clicked: number;
+  interested: number;
+  told_attended: number;
+  going: number;
+  going_held: number;
+  kept: number;
+  attended: number;
+  walk_ins: number;
+  unsubscribed: number;
+};
+
+/** Where figures is null, the group is too small to show. */
+export type Overview = {
+  event_count: number;
+  total: Figures | null;
+  events: {
+    id: string;
+    title: string;
+    category: string | null;
+    starts_at_local: string;
+    status: EventStatus;
+    figures: Figures | null;
+  }[];
+  departments: { name: string | null; figures: Figures }[];
+  hidden_departments: number;
+  tags: { name: string; events: number; figures: Figures }[];
+  period: "week" | "month";
+  trend: { start: string; events: number; figures: Figures | null }[];
+  channels: { channel: "email" | "push" | "in_app"; delivered: number; clicked: number }[];
+  unsubscribed_topics: Record<string, number>;
 };

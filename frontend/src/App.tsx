@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 
 import { AdminLayout } from "./admin/AdminLayout";
+import { AnalyticsPage } from "./admin/AnalyticsPage";
 import { AttendancePage } from "./admin/AttendancePage";
 import { CategoriesPage } from "./admin/CategoriesPage";
 import { EmployeesPage } from "./admin/EmployeesPage";
@@ -66,6 +67,7 @@ function Pages({ me }: { me: Me }) {
           <Route path="events/new" element={<EventEditorPage />} />
           <Route path="events/:id" element={<EventEditorPage />} />
           <Route path="events/:id/attendance" element={<AttendancePage />} />
+          <Route path="analytics" element={<AnalyticsPage />} />
           <Route path="categories" element={<CategoriesPage />} />
           {isAdmin(me) && (
             <>

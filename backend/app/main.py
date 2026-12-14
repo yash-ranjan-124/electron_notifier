@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.live import PATH as SOCKET_PATH
 from app.api.live import create_socket_app
 from app.api.v1 import (
+    analytics,
     attendance,
     auth,
     categories,
@@ -56,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         categories,
         events,
         attendance,
+        analytics,
         me,
         tracking,
         unsubscribe,

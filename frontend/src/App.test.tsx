@@ -338,6 +338,64 @@ test("the attendance page marks people and reports unknown names in an import", 
   });
 });
 
+const figures = {
+  told: 40,
+  clicked: 10,
+  interested: 8,
+  told_attended: 3,
+  going: 5,
+  going_held: 4,
+  kept: 3,
+  attended: 5,
+  walk_ins: 2,
+  unsubscribed: 1,
+};
+const overview = {
+  event_count: 2,
+  total: figures,
+  events: [
+    { id: "e1", title: "Big", category: null, starts_at_local: "2026-05-01T10:00:00", status: "completed", figures },
+    { id: "e2", title: "Small", category: null, starts_at_local: "2026-05-01T10:00:00", status: "completed", figures: null },
+  ],
+  departments: [{ name: "Data", figures }],
+  hidden_departments: 1,
+  tags: [{ name: "Python", events: 1, figures }],
+  period: "month",
+  trend: [
+    { start: "2026-04-01", events: 0, figures: null },
+    { start: "2026-05-01", events: 2, figures },
+  ],
+  channels: [{ channel: "email", delivered: 20, clicked: 10 }],
+  unsubscribed_topics: { all: 1 },
+};
+
+test("analytics shows rates, hides small groups and filters everything at once", async () => {
+  routes["GET /analytics/overview"] = () => ({ body: overview });
+  open("/admin/analytics");
+  expect((await screen.findByText("Interest rate", { selector: "dt" })).nextSibling?.textContent).toBe("20%");
+  expect(screen.getByText("Attendance rate", { selector: "dt" }).nextSibling?.textContent).toBe("75%");
+  expect(screen.getByText("10 of 20")).toBeTruthy();
+  expect(screen.getByText(/1 department is hidden/)).toBeTruthy();
+  expect(screen.getByRole("row", { name: /Small/ }).textContent).toContain("fewer than 5 people");
+
+  fireEvent.keyDown(screen.getByRole("img"), { key: "ArrowRight" });
+  expect((await screen.findByRole("status")).textContent).toContain("25%Click rate");
+
+  await screen.findByRole("option", { name: "Data" });
+  fireEvent.change(screen.getByLabelText("Department"), { target: { value: "Data" } });
+  await waitFor(() => expect(calls.at(-1)?.path).toContain("department=Data"));
+});
+
+test("analytics says so when a selection covers too few people", async () => {
+  const none = { departments: [], tags: [], channels: [], trend: [], unsubscribed_topics: {} };
+  routes["GET /analytics/overview"] = () => ({ body: { ...overview, ...none, total: null } });
+  open("/admin/analytics?period=custom&from=2026-05-01&to=2026-05-02&department=Data");
+  expect((await screen.findByRole("status")).textContent).toContain("fewer than 5 people");
+  expect(calls.find((call) => call.path.startsWith("/analytics"))?.path).toBe(
+    "/analytics/overview?from=2026-05-01&to=2026-05-02&department=Data",
+  );
+});
+
 test("a live signal updates the unread count", async () => {
   let unread = 0;
   routes["GET /me/notifications"] = () => ({ body: { items: [], total: 0, unread } });

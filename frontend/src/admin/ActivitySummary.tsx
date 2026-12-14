@@ -24,7 +24,7 @@ export function ActivitySummary({ eventId }: { eventId: string }) {
   const { announced, responses, deliveries, clicked, attended } = activity.data;
   const items = [
     ["Told about it", announced],
-    ["Opened a message", clicked],
+    ["Opened a message", clicked ?? "Hidden (fewer than 5 told)"],
     ["Going", responses.going],
     ["Interested", responses.interested],
     ["Not going", responses.declined],

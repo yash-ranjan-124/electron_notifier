@@ -341,9 +341,18 @@ How it differs from sections 5 and 8:
 - Bounce webhooks exist for SendGrid and Mailgun. They follow the providers' documentation but have not received a real report yet. Check one before relying on them.
 
 ### Phase 5: Analytics dashboard
-- [ ] Aggregations, charts, filters, export, small-group hiding
+- [x] Aggregations, charts, filters, export, small-group hiding
 
 **Done when:** dashboard figures match hand-calculated totals from a fixture dataset.
+
+Met, see `backend/tests/test_analytics.py`. How it differs from sections 4, 8 and 9:
+
+- The date filter goes by the day an event starts. Cancelled events are left out.
+- People are counted once per event, so someone told about three events counts three times.
+- Attendance rate only looks at events that have started, so upcoming ones do not lower it.
+- The charts are small components of our own instead of Recharts, which is a large dependency for bars and one line chart.
+- There is no `/analytics/events/{id}`; each event's own page shows its figures.
+- If only a few people would be hidden in all, the next smallest department is hidden too, because the total would give them away. Comparing different filters can still narrow a small group down, so this protects against accidents, not against a determined event manager.
 
 ### Phase 6: AI recommendations
 - [ ] Ollama client, embeddings, LangGraph graph with fallback

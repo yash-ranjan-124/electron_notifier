@@ -56,7 +56,8 @@ class Notification(TenantDocument):
         indexes = [
             IndexModel([("dedupe_key", ASCENDING)], unique=True),
             IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)]),
-            IndexModel([("event_id", ASCENDING), ("type", ASCENDING)]),
+            # user_id lets analytics read the index alone
+            IndexModel([("event_id", ASCENDING), ("type", ASCENDING), ("user_id", ASCENDING)]),
         ]
 
 
@@ -80,7 +81,14 @@ class Delivery(TenantDocument):
         name = "deliveries"
         indexes = [
             IndexModel([("notification_id", ASCENDING), ("channel", ASCENDING)], unique=True),
-            IndexModel([("event_id", ASCENDING), ("channel", ASCENDING), ("status", ASCENDING)]),
+            IndexModel(
+                [
+                    ("event_id", ASCENDING),
+                    ("status", ASCENDING),
+                    ("channel", ASCENDING),
+                    ("user_id", ASCENDING),
+                ]
+            ),
         ]
 
 
@@ -133,5 +141,5 @@ class EngagementEvent(TenantDocument):
         name = "engagement_events"
         indexes = [
             IndexModel([("notification_id", ASCENDING)]),
-            IndexModel([("org_id", ASCENDING), ("event_id", ASCENDING), ("type", ASCENDING)]),
+            IndexModel([("event_id", ASCENDING), ("type", ASCENDING)]),
         ]
