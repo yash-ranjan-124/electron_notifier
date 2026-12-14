@@ -1,10 +1,17 @@
 # Connecting Workday
 
+[← Docs](README.md) · [Project page](../README.md)
+
 For the Workday administrator of an organization that uses Event Notifier. You create one read-only report and one API client, then pass five values to your Event Notifier admin.
 
 Event Notifier only reads. It never writes to Workday.
 
 > These steps follow published guides for Workday report integrations. They have been tested with this project's mock server, not yet with a real Workday tenant. Task names can differ between Workday versions.
+
+```mermaid
+flowchart LR
+  A[1 · Integration user] --> B[2 · Report] --> C[3 · API client] --> D[4 · Connect]
+```
 
 ## 1. Create an integration user
 

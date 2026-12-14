@@ -1,5 +1,7 @@
 # Plan: Workday-connected event notification platform
 
+[← Docs](README.md) · [Project page](../README.md)
+
 ## 1. Context
 
 This repo is a small Express prototype: an event is posted, and connected users whose stored interest matches its category get a socket message. The goal is a product that any organization using Workday can adopt. It should:
