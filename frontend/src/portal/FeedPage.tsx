@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 
 import { request } from "../shared/api";
 import type { MyEventPage } from "../shared/types";
+import { Why } from "./Why";
 import { ErrorNote, Pager, formatLocal } from "../shared/ui";
 
 const PAGE_SIZE = 20;
@@ -74,9 +75,7 @@ export function FeedPage() {
               {event.response && (
                 <strong className="text-slate-900">{ANSWERS[event.response]}</strong>
               )}
-              {event.matching_tags.length > 0 && (
-                <span>Matches your profile: {event.matching_tags.join(", ")}</span>
-              )}
+              <Why event={event} />
               {event.places_left === 0 && <span>Full</span>}
             </p>
           </li>

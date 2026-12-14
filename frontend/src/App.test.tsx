@@ -58,7 +58,7 @@ beforeEach(() => {
     "GET /timezones": () => ({ body: ["UTC", "Europe/London"] }),
     "GET /events/e1": () => ({ body: saved }),
     "GET /events/audience-options": () => ({ body: { departments: ["Data"], locations: [], tags: [] } }),
-    "POST /events/audience-preview": () => ({ body: { count: 12, sample: [], unknown_tags: [] } }),
+    "POST /events/audience-preview": () => ({ body: { count: 12, sample: [], unknown_tags: [], without_ai: false } }),
     "GET /events/e1/activity": () => ({
       body: {
         announced: 12,
@@ -215,6 +215,7 @@ const mine = {
   places_left: 1,
   response: null as string | null,
   matching_tags: ["Python"],
+  basis: "tags",
   attended: false,
   check_in_open: false,
 };
@@ -336,6 +337,47 @@ test("the attendance page marks people and reports unknown names in an import", 
   expect(calls.find((call) => call.path.endsWith("/import"))?.body).toEqual({
     csv: "Email\nwho@example.com",
   });
+});
+
+test("suggested tags are added only when clicked, and recommending explains its choices", async () => {
+  routes["POST /events/suggest-tags"] = () => ({ body: { tags: ["Python", "SQL"], source: "similar" } });
+  routes["POST /events/audience-preview"] = () => ({
+    body: {
+      count: 2,
+      sample: [
+        { name: "Pia", department: null, tags: ["Python"], basis: "tags" },
+        { name: "Hal", department: null, tags: [], basis: "history" },
+      ],
+      unknown_tags: [],
+      without_ai: true,
+    },
+  });
+  open("/admin/events/e1");
+  fireEvent.click(await screen.findByRole("button", { name: "Suggest tags" }));
+  expect(screen.queryByRole("button", { name: "+ Python" })).toBeNull(); // used already
+  const add = await screen.findByRole("button", { name: "+ SQL" });
+  expect(screen.getByText(/simple guesses/)).toBeTruthy();
+  fireEvent.click(add);
+  expect((screen.getByLabelText(/^Tags/) as HTMLInputElement).value).toBe("Python, SQL");
+  expect(await screen.findByText("All suggestions are added.")).toBeTruthy();
+
+  fireEvent.click(screen.getByLabelText(/liked similar events/));
+  expect(await screen.findByText(/Pia \(Python\), Hal \(liked similar events\)/)).toBeTruthy();
+  expect(await screen.findByText(/AI model is not available/)).toBeTruthy();
+  await waitFor(() =>
+    expect(calls.at(-1)?.body).toMatchObject({ title: "Python meetup", tags: ["Python", "SQL"] }),
+  );
+});
+
+test("the feed says why an event is suggested", async () => {
+  const items = [
+    { ...mine, id: "a", title: "A", basis: "related", matching_tags: ["SQL"] },
+    { ...mine, id: "b", title: "B", basis: "history", matching_tags: [] },
+  ];
+  routes["GET /me/events"] = () => ({ body: { items, total: 2 } });
+  open("/events");
+  expect(await screen.findByText("Related to your profile: SQL")).toBeTruthy();
+  expect(screen.getByText("Similar to events you showed interest in")).toBeTruthy();
 });
 
 const figures = {

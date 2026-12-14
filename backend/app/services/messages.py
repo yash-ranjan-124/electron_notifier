@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from html import escape
 
 from app.models.event import Event
-from app.models.notification import MessageType, Topic
+from app.models.notification import Basis, MessageType, Topic
 
 TITLES = {
     MessageType.ANNOUNCEMENT: "New event",
@@ -38,15 +38,30 @@ class Message:
         return f"{self.note} {details}" if self.note else details
 
 
-def write_message(type: MessageType, event: Event, tags: list[str], organization: str) -> Message:
+def _why(basis: Basis, tags: list[str], organization: str) -> str:
+    match basis:
+        case Basis.RELATED:
+            return f"Related to your profile: {', '.join(tags)}."
+        case Basis.HISTORY:
+            return "Similar to events you responded to or went to."
+        case Basis.EXPLORE:
+            return "A suggestion a little outside your usual interests."
+    if tags:
+        return f"Matches your profile: {', '.join(tags)}."
+    return f"Sent to people at {organization}."
+
+
+def write_message(
+    type: MessageType,
+    event: Event,
+    tags: list[str],
+    organization: str,
+    basis: Basis = Basis.TAGS,
+) -> Message:
     start = event.starts_at_local
     title = " ".join(event.title.split())  # a line break would break the email subject
-    if type is not MessageType.ANNOUNCEMENT:
-        reason = "You responded to this event."
-    elif tags:
-        reason = f"Matches your profile: {', '.join(tags)}."
-    else:
-        reason = f"Sent to people at {organization}."
+    announced = type is MessageType.ANNOUNCEMENT
+    reason = _why(basis, tags, organization) if announced else "You responded to this event."
     return Message(
         title=f"{TITLES[type]}: {title}",
         when=f"{start:%a} {start.day} {start:%b %Y, %H:%M} ({event.timezone})",

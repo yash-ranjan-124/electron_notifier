@@ -4,6 +4,7 @@ x-backend: &backend
     MONGO_URL: mongodb://mongo:27017/?replicaSet=rs0
     REDIS_URL: redis://redis:6379/0
     SMTP_HOST: mailpit
+    OLLAMA_URL: http://ollama:11434
   depends_on:
     mongo: { condition: service_healthy }
     redis: { condition: service_healthy }
@@ -57,7 +58,7 @@ services:
     ports: ["127.0.0.1:5173:5173"]
     depends_on: [api]
 
-  # Large download and unused until Phase 6: docker compose --profile ai up
+  # Optional, a large download; see the README. Without it, matching uses tags only.
   ollama:
     image: ollama/ollama:latest
     profiles: [ai]

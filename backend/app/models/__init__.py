@@ -9,6 +9,7 @@ from app.models.notification import (
     PushSubscription,
 )
 from app.models.organization import Organization
+from app.models.recommendation import TextVector
 from app.models.tag import Tag
 from app.models.user import EmailToken, Session, User
 from app.models.workday import SyncRun, WorkdayConnection
@@ -32,4 +33,5 @@ DOCUMENT_MODELS = [
     Tag,
     WorkdayConnection,
     SyncRun,
+    TextVector,
 ]

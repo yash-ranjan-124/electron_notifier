@@ -11,6 +11,8 @@ dependencies = [
   "fastapi",
   "httpx2>=2.18.1",
   "ijson>=3.6.0",
+  "langgraph>=1.3.3",
+  "numpy>=2.5.5",
   "pydantic-settings",
   "pyjwt>=2.15.1",
   "pymongo",

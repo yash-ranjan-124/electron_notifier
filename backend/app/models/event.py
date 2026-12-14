@@ -29,7 +29,9 @@ class EventCategory(TenantDocument):
 class Audience(BaseModel):
     """Who is told about an event. Everyone in the organization can still find it."""
 
-    mode: Literal["matching", "everyone"] = "matching"  # matching: shares a tag with the event
+    # matching: shares a tag with the event
+    # recommended: also people with related skills, or who liked similar events
+    mode: Literal["matching", "recommended", "everyone"] = "matching"
     departments: list[str] = []  # empty means all
     locations: list[str] = []
 

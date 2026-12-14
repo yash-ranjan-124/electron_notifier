@@ -14,6 +14,7 @@ import type {
 import { Button, ErrorNote, Field, StatusBadge, TimezoneSelect, inputClass } from "../shared/ui";
 import { ActivitySummary } from "./ActivitySummary";
 import { AudienceFields, countPeople } from "./AudienceFields";
+import { SuggestTags } from "./SuggestTags";
 
 function toFields(event: Event): EventFields {
   const { id: _id, status: _status, version: _version, ...fields } = event;
@@ -106,6 +107,12 @@ export function EventForm({
 
   const tagList = tags.split(",").map((tag) => tag.trim()).filter(Boolean);
 
+  const about = {
+    title: fields.title,
+    description: fields.description,
+    category_id: fields.category_id,
+  };
+
   function set<K extends keyof EventFields>(name: K, value: EventFields[K]) {
     setFields((current) => ({ ...current, [name]: value }));
     setDirty(true);
@@ -137,6 +144,7 @@ export function EventForm({
   const preview = useMutation({
     mutationFn: () =>
       request<AudiencePreview>("POST", "/events/audience-preview", {
+        ...about,
         tags: tagList,
         audience: fields.audience,
       }),
@@ -277,9 +285,19 @@ export function EventForm({
               }}
             />
           </Field>
+          <SuggestTags
+            title={fields.title}
+            description={fields.description}
+            used={tagList}
+            onAdd={(tag) => {
+              setTags([...tagList, tag].join(", "));
+              setDirty(true);
+            }}
+          />
           <AudienceFields
             value={fields.audience}
             tags={tagList}
+            about={about}
             announced={event !== null && event.status !== "draft"}
             onChange={(value) => set("audience", value)}
           />

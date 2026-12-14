@@ -37,7 +37,7 @@ def _conflict(message: str) -> HTTPException:
 
 
 def _check_publishable(fields: dict[str, Any]) -> None:
-    if fields["audience"]["mode"] == "matching" and not fields["tags"]:
+    if fields["audience"]["mode"] != "everyone" and not fields["tags"]:
         raise _unprocessable("Add a tag, or choose to notify everyone")
     if not fields["venue"] and not fields["online_url"]:
         raise _unprocessable("Add a venue or an online link before publishing")

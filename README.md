@@ -2,7 +2,7 @@
 
 Matches employees to company events using their Workday skills, interests and groups, then notifies them by email, in-app message and browser push.
 
-**Status:** Phase 5 of the [implementation plan](docs/PLAN.md). Publishing an event tells matching employees by email, in the app and by browser push. People who answer Going or Interested get reminders and hear about changes. At the event they check in with a QR code, a typed code or the online link; managers can also mark people by hand or import a list. Clicks in messages are counted, and **Analytics** shows how many people opened, answered and came, with a CSV download. AI recommendations are not built yet. The Workday sync has only been tested against the mock server, and bounce reports only with messages made by our own tests.
+**Status:** Phase 6 of the [implementation plan](docs/PLAN.md). Publishing an event tells matching employees by email, in the app and by browser push. People who answer Going or Interested get reminders and hear about changes. At the event they check in with a QR code, a typed code or the online link; managers can also mark people by hand or import a list. Clicks in messages are counted, and **Analytics** shows how many people opened, answered and came, with a CSV download. A local AI model suggests tags for events and ranks each person's list; no employee data leaves your servers. The Workday sync has only been tested against the mock server, and bounce reports only with messages made by our own tests.
 
 ## Run everything
 
@@ -36,6 +36,16 @@ Outside development, set `ENVIRONMENT=production`, `APP_URL` to the public HTTPS
 | API docs | http://localhost:8000/docs |
 | Test inbox (Mailpit) | http://localhost:8025 |
 | Mock Workday | http://localhost:8100/docs |
+
+### AI (optional)
+
+```sh
+docker compose --profile ai up --build
+docker compose exec ollama ollama pull nomic-embed-text   # 0.3 GB, compares texts
+docker compose exec ollama ollama pull qwen3:4b           # 2.5 GB, suggests tags
+```
+
+Everything works without it: matching then uses tags and past events only. Other models can be set with `OLLAMA_EMBED_MODEL` and `OLLAMA_CHAT_MODEL`. After a change, run `python -m app.recommender.evaluate` in `backend/`, because the limits in `app/recommender/scoring.py` fit one embedding model.
 
 ## Develop
 

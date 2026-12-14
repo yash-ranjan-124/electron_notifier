@@ -7,8 +7,10 @@ from pydantic import BaseModel, Field, HttpUrl, NaiveDatetime, StringConstraints
 
 from app.api.deps import EventManagerDep, ResourcesDep
 from app.api.types import Name, ReminderMinutes, Timezone
+from app.core.rate_limit import limit
 from app.models.event import Attendance, Audience, Event, EventResponse, EventStatus, Response
 from app.models.notification import (
+    Basis,
     Channel,
     Delivery,
     DeliveryStatus,
@@ -17,11 +19,13 @@ from app.models.notification import (
     MessageType,
     Notification,
 )
-from app.models.tag import Tag
+from app.models.tag import Tag, TagKind
 from app.models.user import User
+from app.recommender.scoring import Subject, load_scorers, recommended_people
+from app.recommender.suggest import Source, suggest_tags
 from app.services import events
 from app.services.analytics import too_few
-from app.services.audience import Matcher, matching_people
+from app.services.audience import Matcher, Recipient, matching_people
 
 router = APIRouter(prefix="/events", tags=["events"])
 
@@ -157,7 +161,31 @@ async def audience_options(tenant: EventManagerDep) -> AudienceOptions:
     )
 
 
+class SuggestIn(BaseModel):
+    title: Name
+    description: str = Field(default="", max_length=10_000)
+
+
+class Suggestions(BaseModel):
+    tags: list[str]
+    source: Source  # model, or a simpler way if the model is not available
+
+
+@router.post("/suggest-tags")
+async def suggest(body: SuggestIn, tenant: EventManagerDep, resources: ResourcesDep) -> Suggestions:
+    """Tags the organization already has that suit the text. The manager decides."""
+    await limit(resources.redis, f"suggest-tags:{tenant.user.oid}", 60)
+    # A group such as "New Parents" says who people are, so only a person should pick one.
+    tags = await tenant.find(Tag, {"kind": {"$ne": TagKind.GROUP}}).to_list()
+    names = sorted({tag.name for tag in tags}, key=str.casefold)
+    found, source = await suggest_tags(resources.ai, body.title, body.description, names)
+    return Suggestions(tags=found, source=source)
+
+
 class AudiencePreviewIn(BaseModel):
+    title: str = Field(default="", max_length=200)  # these three are for recommending
+    description: str = Field(default="", max_length=10_000)
+    category_id: PydanticObjectId | None = None
     tags: list[TagName] = Field(default=[], max_length=30)
     audience: AudienceIn
 
@@ -166,25 +194,45 @@ class PreviewPerson(BaseModel):
     name: str
     department: str | None
     tags: list[str]
+    basis: Basis
 
 
 class AudiencePreview(BaseModel):
     count: int
     sample: list[PreviewPerson]
     unknown_tags: list[str]  # nobody in the organization has these
+    without_ai: bool = False  # recommending fell back to tags and past events
+
+
+def _preview_person(person: Recipient) -> PreviewPerson:
+    return PreviewPerson(
+        name=person.user.name,
+        department=person.user.department,
+        tags=person.tags,
+        basis=person.basis,
+    )
 
 
 @router.post("/audience-preview")
-async def audience_preview(body: AudiencePreviewIn, tenant: EventManagerDep) -> AudiencePreview:
+async def audience_preview(
+    body: AudiencePreviewIn, tenant: EventManagerDep, resources: ResourcesDep
+) -> AudiencePreview:
     """Who would be told about an event, using the same rules as publishing."""
+    if body.audience.mode == "recommended":
+        topic = Subject(body.title, body.description, body.tags, body.audience, body.category_id)
+        [scorer] = await load_scorers(resources.ai, tenant.org_id, [topic])
+        people = await recommended_people(scorer, tenant.org_id)
+        return AudiencePreview(
+            count=len(people),
+            sample=[_preview_person(person) for person in people[:SAMPLE_SIZE]],
+            unknown_tags=scorer.matcher.unknown,
+            without_ai=scorer.closeness is None,
+        )
     matcher = await Matcher.load(tenant.org_id, body.tags, body.audience)
     result = AudiencePreview(count=0, sample=[], unknown_tags=matcher.unknown)
     async for batch in matching_people(tenant.org_id, matcher):
-        for person in batch[: SAMPLE_SIZE - len(result.sample)]:
-            user = person.user
-            result.sample.append(
-                PreviewPerson(name=user.name, department=user.department, tags=person.tags)
-            )
+        room = SAMPLE_SIZE - len(result.sample)
+        result.sample += [_preview_person(person) for person in batch[:room]]
         result.count += len(batch)
     return result
 

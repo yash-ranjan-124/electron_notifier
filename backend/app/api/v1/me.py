@@ -10,6 +10,7 @@ from pymongo import DESCENDING
 
 from app.api.deps import ResourcesDep, TenantDep
 from app.channels.web_push import check_subscription
+from app.core.ai import Ai
 from app.core.rate_limit import limit
 from app.core.tenancy import Tenant
 from app.models.base import utcnow
@@ -21,12 +22,20 @@ from app.models.event import (
     EventStatus,
     Response,
 )
-from app.models.notification import MessageType, Notification, Preferences, PushSubscription, Topic
+from app.models.notification import (
+    Basis,
+    MessageType,
+    Notification,
+    Preferences,
+    PushSubscription,
+    Topic,
+)
 from app.models.organization import Organization
 from app.models.tag import Tag, TagKind
 from app.models.user import User
+from app.recommender.scoring import Match, Subject, load_scorers
 from app.services import attendance
-from app.services.audience import Matcher, load_preferences
+from app.services.audience import load_preferences
 from app.services.engagement import record_click
 from app.services.messages import write_message
 from app.services.responses import respond, visible_event
@@ -57,7 +66,8 @@ class MyEvent(BaseModel):
     status: EventStatus
     places_left: int | None
     response: Response | None
-    matching_tags: list[str]
+    matching_tags: list[str]  # the person's tags behind the suggestion
+    basis: Basis | None  # why it is suggested
     attended: bool
     check_in_open: bool
 
@@ -68,17 +78,16 @@ class MyEventPage(BaseModel):
 
 
 async def _with_matches(
-    tenant: Tenant, events: list[Event]
-) -> list[tuple[Event, list[str] | None]]:
-    """Each event with the tags the person shares with it, or None if it is not for them."""
+    ai: Ai, tenant: Tenant, events: list[Event]
+) -> list[tuple[Event, Match | None]]:
+    """Each event with how well it suits the person, or None if it is not for them."""
     preferences = (await load_preferences([tenant.user]))[tenant.user.oid]
-    tags = await tenant.find(Tag).to_list()
+    topics = [Subject.of(event) for event in events]
+    # The worker prepares the vectors, so a page never waits for the model.
+    scorers = await load_scorers(ai, tenant.org_id, topics, user=tenant.user, ask=False)
     return [
-        (
-            event,
-            Matcher(tags, event.tags, event.audience).match(tenant.user, preferences.muted_tags),
-        )
-        for event in events
+        (event, scorer.score(tenant.user, preferences.muted_tags))
+        for event, scorer in zip(events, scorers, strict=True)
     ]
 
 
@@ -91,7 +100,7 @@ async def _answers(tenant: Tenant, events: list[Event]) -> dict[PydanticObjectId
 
 async def _out(
     tenant: Tenant,
-    found: list[tuple[Event, list[str] | None]],
+    found: list[tuple[Event, Match | None]],
     answers: dict[PydanticObjectId, Response],
 ) -> list[MyEvent]:
     categories = {item.oid: item.name for item in await tenant.find(EventCategory).to_list()}
@@ -101,7 +110,7 @@ async def _out(
     ).to_list()
     attended = {item.event_id for item in present}
     result = []
-    for event, matching in found:
+    for event, match in found:
         left = None if event.capacity is None else max(0, event.capacity - event.going_count)
         result.append(
             MyEvent(
@@ -112,7 +121,8 @@ async def _out(
                 category=categories.get(event.category_id) if event.category_id else None,
                 places_left=left,
                 response=answers.get(event.oid),
-                matching_tags=matching or [],
+                matching_tags=match.tags if match else [],
+                basis=match.basis if match else None,
                 attended=event.oid in attended,
                 check_in_open=attendance.check_in_open(event),
             )
@@ -123,17 +133,25 @@ async def _out(
 @router.get("/events")
 async def my_events(
     tenant: TenantDep,
+    resources: ResourcesDep,
     view: Literal["for_you", "mine", "all"] = "for_you",
     page: Annotated[int, Query(ge=1)] = 1,
     size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> MyEventPage:
-    """Events that have not ended, soonest first. `mine` are those the person said yes to."""
+    """Events that have not ended, soonest first. `mine` are those the person said yes to,
+    `for_you` those that suit them, best first."""
     query = {"status": EventStatus.PUBLISHED, "ends_at": {"$gt": utcnow()}}
     events = await tenant.find(Event, query).sort("starts_at", "_id").limit(MAX_FEED).to_list()
     answers = await _answers(tenant, events)
-    found = await _with_matches(tenant, events)
+    found = await _with_matches(resources.ai, tenant, events)
     if view == "for_you":
-        found = [item for item in found if item[1] is not None]
+        suited = [
+            (event, match)
+            for event, match in found
+            if match and (match.basis or event.audience.mode == "everyone")
+        ]
+        # Rounded, so that among events that suit about equally the next one comes first.
+        found = [*sorted(suited, key=lambda item: -round(item[1].score, 1))]
     elif view == "mine":
         yes = (Response.INTERESTED, Response.GOING)
         found = [item for item in found if answers.get(item[0].oid) in yes]
@@ -144,9 +162,11 @@ async def my_events(
 
 
 @router.get("/events/{event_id}")
-async def my_event(event_id: PydanticObjectId, tenant: TenantDep) -> MyEvent:
+async def my_event(
+    event_id: PydanticObjectId, tenant: TenantDep, resources: ResourcesDep
+) -> MyEvent:
     event = await visible_event(tenant, event_id)
-    found = await _with_matches(tenant, [event])
+    found = await _with_matches(resources.ai, tenant, [event])
     return (await _out(tenant, found, await _answers(tenant, [event])))[0]
 
 
@@ -159,7 +179,7 @@ async def answer(
     event_id: PydanticObjectId, body: ResponseIn, tenant: TenantDep, resources: ResourcesDep
 ) -> MyEvent:
     await respond(resources.mongo, tenant, event_id, body.response)
-    return await my_event(event_id, tenant)
+    return await my_event(event_id, tenant, resources)
 
 
 class CheckInBody(BaseModel):
@@ -173,13 +193,13 @@ async def check_in(
     event = await visible_event(tenant, event_id)
     await limit(resources.redis, f"check-in:{tenant.user.oid}:{event_id}", 10)
     await attendance.check_in(tenant, event, body.code)
-    return await my_event(event_id, tenant)
+    return await my_event(event_id, tenant, resources)
 
 
 @router.post("/events/{event_id}/join")
-async def join(event_id: PydanticObjectId, tenant: TenantDep) -> MyEvent:
+async def join(event_id: PydanticObjectId, tenant: TenantDep, resources: ResourcesDep) -> MyEvent:
     await attendance.join_online(tenant, await visible_event(tenant, event_id))
-    return await my_event(event_id, tenant)
+    return await my_event(event_id, tenant, resources)
 
 
 # --- Notifications ---
@@ -228,7 +248,7 @@ async def notifications(
         if item.event_id not in events:
             continue
         message = write_message(
-            item.type, events[item.event_id], item.tags, org.name if org else ""
+            item.type, events[item.event_id], item.tags, org.name if org else "", item.basis
         )
         items.append(
             NotificationOut(

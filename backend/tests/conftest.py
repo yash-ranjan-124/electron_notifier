@@ -94,6 +94,7 @@ async def running_app() -> AsyncIterator[FastAPI]:
         mongo_url=os.getenv("MONGO_URL", "mongodb://localhost:27017/?directConnection=true"),
         mongo_database="event_notifier_test",
         redis_url="redis://localhost:6379/15",
+        ollama_url="",
     )
     app = create_app(settings)
     async with app.router.lifespan_context(app):

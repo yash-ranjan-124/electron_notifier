@@ -57,7 +57,7 @@ export type Category = { id: string; name: string };
 export type EventStatus = "draft" | "published" | "completed" | "cancelled";
 
 export type Audience = {
-  mode: "matching" | "everyone";
+  mode: "matching" | "recommended" | "everyone";
   departments: string[];
   locations: string[];
 };
@@ -66,8 +66,9 @@ export type AudienceOptions = { departments: string[]; locations: string[]; tags
 
 export type AudiencePreview = {
   count: number;
-  sample: { name: string; department: string | null; tags: string[] }[];
+  sample: { name: string; department: string | null; tags: string[]; basis: Basis }[];
   unknown_tags: string[];
+  without_ai: boolean;
 };
 
 export type Activity = {
@@ -117,7 +118,8 @@ export type MyEvent = {
   status: EventStatus;
   places_left: number | null;
   response: Response | null;
-  matching_tags: string[];
+  matching_tags: string[]; // the person's tags behind the suggestion
+  basis: Basis | null;
   attended: boolean;
   check_in_open: boolean;
 };
@@ -213,3 +215,8 @@ export type Overview = {
   channels: { channel: "email" | "push" | "in_app"; delivered: number; clicked: number }[];
   unsubscribed_topics: Record<string, number>;
 };
+
+/** Why an event was chosen for someone. */
+export type Basis = "tags" | "related" | "history" | "explore";
+
+export type TagSuggestions = { tags: string[]; source: "model" | "similar" | "words" };

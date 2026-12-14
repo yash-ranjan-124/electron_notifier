@@ -355,11 +355,31 @@ Met, see `backend/tests/test_analytics.py`. How it differs from sections 4, 8 an
 - If only a few people would be hidden in all, the next smallest department is hidden too, because the total would give them away. Comparing different filters can still narrow a small group down, so this protects against accidents, not against a determined event manager.
 
 ### Phase 6: AI recommendations
-- [ ] Ollama client, embeddings, LangGraph graph with fallback
-- [ ] Tag suggestions in the editor, reasons, ranked feed
-- [ ] Offline comparison with tag-only matching (precision at 10)
+- [x] Ollama client, embeddings, LangGraph graph with fallback
+- [x] Tag suggestions in the editor, reasons, ranked feed
+- [x] Offline comparison with tag-only matching (precision at 10)
 
 **Done when:** it beats tag-only matching on the labelled seed data, and publishing works with Ollama stopped.
+
+Both are met. `python -m app.recommender.evaluate`, on the 16 events not used for choosing limits:
+
+| | Precision at 10 |
+|---|---|
+| Tags only | 0.316 |
+| Recommended | 0.383 |
+| Best possible | 0.411 |
+
+The suggested tag was right for 13 of those 16 events. The events, people and labels are made up and were labelled by the recommender's author, so these numbers show that the method works, not how well it does for a real company. Measure again once there are real answers.
+
+How it differs from section 7:
+
+- **The model's guesses alone never send a message.** Only about half of the tags it finds related are right. A recommended announcement therefore goes to people who share a tag or liked similar events, plus about 5% to try it out on, whom the model picks. Related events do appear in people's own "For you" list, where a wrong guess costs nothing.
+- It is a third audience choice in the editor. "Matching a tag" stays the default.
+- LangGraph runs the tag suggestions, where steps depend on what is available: chat model, then embeddings, then plain words. Scoring people is ordinary code. LangGraph's cloud tracing is switched off in code.
+- Tag names are embedded, not people. Nothing about a person is sent to the model, and group names (such as New Parents) are left out altogether.
+- Scores are worked out when a page or message needs them, so there is no `recommendations` collection. Vectors are kept in `text_vectors`.
+- Freshness is not scored. Among events that suit equally well, the next one comes first.
+- Clicks count only in a person's own list, because an audience preview could otherwise show managers who opened what.
 
 ### Phase 7: Production readiness
 - [ ] OIDC single sign-on per organization

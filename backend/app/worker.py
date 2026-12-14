@@ -1,7 +1,7 @@
 """Background worker entry point: python -m app.worker
 
-Runs queued jobs (Workday syncs and notifications), starts scheduled syncs and marks ended
-events as completed.
+Runs queued jobs (Workday syncs and notifications), starts scheduled syncs, marks ended
+events as completed and prepares recommendations.
 """
 
 import asyncio
@@ -10,6 +10,7 @@ import logging
 from app.core.config import get_settings
 from app.core.jobs import Handler, run_forever
 from app.core.resources import open_resources
+from app.recommender.vectors import prepare_forever
 from app.services.events import complete_ended_events
 from app.services.notifications import DELIVER_JOB, FANOUT_JOB, handle_deliver, handle_fanout
 from app.services.sync import JOB_TYPE as SYNC_JOB
@@ -51,6 +52,7 @@ async def run() -> None:
         logger.info("Worker ready")
         async with asyncio.TaskGroup() as group:
             group.create_task(tick_forever())
+            group.create_task(prepare_forever(resources, TICK_SECONDS))
             for _ in range(PARALLEL_JOBS):
                 group.create_task(run_forever(resources, HANDLERS))
 

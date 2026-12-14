@@ -5,6 +5,7 @@ import { request } from "../shared/api";
 import type { MyEvent, Response } from "../shared/types";
 import { Button, ErrorNote, formatLocal } from "../shared/ui";
 import { CheckInForm, eventKey } from "./CheckIn";
+import { Why } from "./Why";
 
 const CHOICES: { value: Response; label: string }[] = [
   { value: "going", label: "Going" },
@@ -96,10 +97,12 @@ export function EventPage() {
             <dd>{item.places_left}</dd>
           </>
         )}
-        {item.matching_tags.length > 0 && (
+        {(item.basis === "history" || item.matching_tags.length > 0) && (
           <>
-            <dt className="text-slate-600">Matches your profile</dt>
-            <dd>{item.matching_tags.join(", ")}</dd>
+            <dt className="text-slate-600">Why you see this</dt>
+            <dd>
+              <Why event={item} />
+            </dd>
           </>
         )}
       </dl>

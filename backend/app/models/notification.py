@@ -40,6 +40,15 @@ class Channel(StrEnum):
     PUSH = "push"
 
 
+class Basis(StrEnum):
+    """Why an event was chosen for a person."""
+
+    TAGS = "tags"  # they share tags, or it went to everyone
+    RELATED = "related"  # their tags are close to the event's subject
+    HISTORY = "history"  # they liked similar events
+    EXPLORE = "explore"  # nearly suits them; keeps people from only hearing more of the same
+
+
 class Notification(TenantDocument):
     """One message to one person. Its text is made from the event when it is read or sent."""
 
@@ -47,7 +56,8 @@ class Notification(TenantDocument):
     event_id: PydanticObjectId
     type: MessageType
     occurrence: str  # tells apart messages of the same type; see services.notifications
-    tags: list[str] = []  # what the person and the event have in common
+    tags: list[str] = []  # the person's tags that led to it
+    basis: Basis = Basis.TAGS
     read_at: datetime | None = None
     dedupe_key: str
 

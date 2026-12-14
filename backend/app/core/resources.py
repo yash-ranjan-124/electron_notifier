@@ -13,6 +13,7 @@ from redis.asyncio import Redis
 
 from app.channels.email import Mailer, SmtpMailer
 from app.channels.web_push import Pusher, WebPusher
+from app.core.ai import Ai, OllamaAi
 from app.core.config import Settings
 from app.core.live import Live, RedisLive
 from app.models import DOCUMENT_MODELS
@@ -34,6 +35,7 @@ class Resources:
         self.http = AsyncClient(timeout=30)
         self.pusher: Pusher = WebPusher(settings, self.http)
         self.live: Live = RedisLive(settings)
+        self.ai: Ai = OllamaAi(settings, self.http)
 
     async def init_models(self) -> None:
         """Bind the document models to this database and create their indexes."""

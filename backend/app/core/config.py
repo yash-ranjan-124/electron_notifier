@@ -47,6 +47,11 @@ class Settings(BaseSettings):
         "push.apple.com",
     ]
 
+    # The local model server. Empty switches AI off; everything else keeps working.
+    ollama_url: str = "http://localhost:11434"
+    ollama_embed_model: str = "nomic-embed-text"
+    ollama_chat_model: str = "qwen3:4b"
+
     access_token_minutes: int = 15
     session_days: int = 14
 

@@ -38,6 +38,7 @@ from app.models.notification import (
 )
 from app.models.organization import Organization
 from app.models.user import User
+from app.recommender.scoring import announcement_batches
 from app.services.audience import (
     Matcher,
     Recipient,
@@ -187,14 +188,18 @@ async def handle_fanout(resources: Resources, job: Job) -> None:
     org = await Organization.get(event.org_id)
     if org is None:
         raise PermanentJobError("The organization no longer exists")
-    async for batch in _people(event, type):
+    async for batch in _people(resources, event, type):
         await _notify(org, event, type, occurrence, batch)
         await resources.live.changed([person.user.oid for person in batch])
 
 
-async def _people(event: Event, type: MessageType) -> AsyncIterator[list[Recipient]]:
+async def _people(
+    resources: Resources, event: Event, type: MessageType
+) -> AsyncIterator[list[Recipient]]:
     responses = wanted_responses(type)
-    if responses is None:
+    if responses is None and event.audience.mode == "recommended":
+        batches = announcement_batches(resources.ai, event)
+    elif responses is None:
         matcher = await Matcher.load(event.org_id, event.tags, event.audience)
         batches = matching_people(event.org_id, matcher)
     else:
@@ -274,9 +279,13 @@ async def _store_notifications(
             type=type,
             occurrence=occurrence,
             tags=person.tags,
+            basis=person.basis,
             dedupe_key=f"{event.oid}:{type}:{occurrence}:{person.user.oid}",
         )
-        fields = notification.model_dump(exclude={"id", "dedupe_key"}) | {"type": type.value}
+        fields = notification.model_dump(exclude={"id", "dedupe_key"}) | {
+            "type": type.value,
+            "basis": person.basis.value,
+        }
         key = {"dedupe_key": notification.dedupe_key}
         writes.append(UpdateOne(key, {"$setOnInsert": fields}, upsert=True))
         keys.append(notification.dedupe_key)
@@ -335,7 +344,9 @@ async def handle_deliver(resources: Resources, job: Job) -> None:
         await _finish(delivery, DeliveryStatus.SKIPPED, reason)
         return
 
-    message = write_message(notification.type, event, notification.tags, org.name)
+    message = write_message(
+        notification.type, event, notification.tags, org.name, notification.basis
+    )
     sent = True
     try:
         if channel is Channel.EMAIL:

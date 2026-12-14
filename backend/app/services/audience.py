@@ -7,7 +7,7 @@ from typing import Any, Self
 from beanie import PydanticObjectId
 
 from app.models.event import Audience, EventResponse, Response
-from app.models.notification import Preferences
+from app.models.notification import Basis, Preferences
 from app.models.tag import Tag, tag_key
 from app.models.user import User
 
@@ -17,8 +17,9 @@ BATCH_SIZE = 500
 @dataclass(frozen=True)
 class Recipient:
     user: User
-    tags: list[str]  # names the person and the event have in common
+    tags: list[str]  # the person's tags that led to it
     preferences: Preferences
+    basis: Basis = Basis.TAGS
 
 
 class Matcher:
@@ -41,6 +42,11 @@ class Matcher:
 
     def match(self, user: User, muted: list[PydanticObjectId]) -> list[str] | None:
         """The tags in common, or None if the event is not for this person."""
+        shared = self.shared_tags(user, muted)
+        return None if self.audience.mode == "matching" and not shared else shared
+
+    def shared_tags(self, user: User, muted: list[PydanticObjectId]) -> list[str] | None:
+        """The tags in common, or None if a place limit or mute keeps the person out."""
         audience = self.audience
         if audience.departments and user.department not in audience.departments:
             return None
@@ -48,8 +54,6 @@ class Matcher:
             return None
         wanted = self.names.keys() - set(muted)
         shared = wanted.intersection((*user.workday_tags, *user.self_tags))
-        if audience.mode == "matching" and not shared:
-            return None
         if self.names and not self.unknown and not wanted:
             return None  # they muted everything this event is about
         # A skill and an interest can have the same name.
@@ -57,10 +61,14 @@ class Matcher:
 
     def query(self) -> dict[str, Any]:
         """Narrows the search; match() makes the decision."""
-        query: dict[str, Any] = {"active": True}
+        query = self.place_query()
         if self.audience.mode == "matching":
             ids = {"$in": list(self.names)}
             query["$or"] = [{"workday_tags": ids}, {"self_tags": ids}]
+        return query
+
+    def place_query(self) -> dict[str, Any]:
+        query: dict[str, Any] = {"active": True}
         if self.audience.departments:
             query["department"] = {"$in": self.audience.departments}
         if self.audience.locations:
@@ -77,22 +85,28 @@ async def load_preferences(users: list[User]) -> dict[PydanticObjectId, Preferen
     }
 
 
-async def matching_people(
-    org_id: PydanticObjectId, matcher: Matcher
-) -> AsyncIterator[list[Recipient]]:
-    """Everyone an event is for, in batches."""
+async def people_in_batches(
+    org_id: PydanticObjectId, only: dict[str, Any]
+) -> AsyncIterator[list[tuple[User, Preferences]]]:
     last: PydanticObjectId | None = None
     while True:
         after = {"_id": {"$gt": last}} if last else {}
-        query = {"org_id": org_id, **matcher.query(), **after}
+        query = {"org_id": org_id, **only, **after}
         users = await User.find(query).sort("_id").limit(BATCH_SIZE).to_list()
         if not users:
             return
         last = users[-1].oid
         preferences = await load_preferences(users)
+        yield [(user, preferences[user.oid]) for user in users]
+
+
+async def matching_people(
+    org_id: PydanticObjectId, matcher: Matcher
+) -> AsyncIterator[list[Recipient]]:
+    """Everyone an event is for, in batches."""
+    async for people in people_in_batches(org_id, matcher.query()):
         batch = []
-        for user in users:
-            own = preferences[user.oid]
+        for user, own in people:
             tags = matcher.match(user, own.muted_tags)
             if tags is not None:
                 batch.append(Recipient(user, tags, own))
