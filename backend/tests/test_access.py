@@ -35,6 +35,9 @@ PUBLIC = {
     "/api/v1/unsubscribe/{token}",
     "/api/v1/t/{token}",
     "/api/v1/webhooks/email/{provider}",
+    "/api/v1/auth/sso/start",
+    "/api/v1/auth/sso/callback",
+    "/api/v1/metrics",  # has its own token
 }
 
 
@@ -101,6 +104,8 @@ async def test_other_organizations_documents_are_not_found(
         ("DELETE", "/categories/{category_id}"): (category["id"], None),
         ("PUT", "/tags/{tag_id}"): (str(tag.id), {"name": "Mine"}),
         ("PUT", "/users/{user_id}"): (str(user.id), {"role": "org_admin", "active": True}),
+        ("GET", "/users/{user_id}/export"): (str(user.id), None),
+        ("DELETE", "/users/{user_id}"): (str(user.id), None),
     }
     with_ids = {
         (m, p.removeprefix("/api/v1"))
@@ -197,6 +202,7 @@ async def test_organization_settings(admin: Browser) -> None:
         "timezone": "Asia/Kolkata",
         "default_reminder_minutes": [60, 1440, 60],
         "weekly_announcements": 3,
+        "retention_months": 12,
     }
     saved = (await admin.put("/org", json=body)).json()
     assert saved["default_reminder_minutes"] == [1440, 60]

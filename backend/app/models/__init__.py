@@ -10,6 +10,7 @@ from app.models.notification import (
 )
 from app.models.organization import Organization
 from app.models.recommendation import TextVector
+from app.models.sso import SsoConnection
 from app.models.tag import Tag
 from app.models.user import EmailToken, Session, User
 from app.models.workday import SyncRun, WorkdayConnection
@@ -34,4 +35,5 @@ DOCUMENT_MODELS = [
     WorkdayConnection,
     SyncRun,
     TextVector,
+    SsoConnection,
 ]

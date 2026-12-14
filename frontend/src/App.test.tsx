@@ -29,6 +29,7 @@ const org = {
   timezone: "Europe/London",
   default_reminder_minutes: [10080, 1440],
   weekly_announcements: 5,
+  retention_months: 24,
 };
 const saved = {
   id: "e1",
@@ -576,4 +577,21 @@ test("admins cannot change their own access", async () => {
   open("/admin/employees");
   expect(await screen.findByRole("combobox", { name: "Role of Sam" })).toBeTruthy();
   expect(screen.queryByRole("combobox", { name: "Role of Alex" })).toBeNull();
+});
+
+test("single sign-on needs the organization and then leaves for the provider", async () => {
+  routes["GET /auth/me"] = () => ({ status: 401 });
+  routes["POST /auth/refresh"] = () => ({ status: 401 });
+  const assign = vi.fn();
+  vi.stubGlobal("location", { ...window.location, assign });
+  open("/login?sso_error=account");
+
+  expect(await screen.findByText(/no active account here/)).toBeTruthy();
+  const button = screen.getByRole("button", { name: "Use single sign-on" });
+  fireEvent.click(button);
+  expect(screen.getByText("Enter your organization first.")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/Organization/), { target: { value: "acme" } });
+  fireEvent.click(button);
+  expect(assign).toHaveBeenCalledWith("/api/v1/auth/sso/start?organization=acme");
+  vi.unstubAllGlobals();
 });

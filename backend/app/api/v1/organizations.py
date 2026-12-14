@@ -26,6 +26,7 @@ class OrganizationUpdate(BaseModel):
     timezone: Timezone
     default_reminder_minutes: ReminderMinutes
     weekly_announcements: int = Field(ge=0, le=100)
+    retention_months: int = Field(ge=1, le=120)
 
 
 class OrganizationOut(BaseModel):
@@ -35,6 +36,7 @@ class OrganizationOut(BaseModel):
     timezone: str
     default_reminder_minutes: list[int]
     weekly_announcements: int
+    retention_months: int
 
 
 def _out(org: Organization | None) -> OrganizationOut:

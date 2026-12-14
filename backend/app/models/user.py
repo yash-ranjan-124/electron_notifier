@@ -31,6 +31,7 @@ class User(TenantDocument):
     job_title: str | None = None
     timezone: str | None = None
     locale: str | None = None
+    sso_subject: str | None = None  # their permanent ID at the organization's provider
     bounced_email: str | None = None  # an address that refused our mail as non-existent
     # Kept apart, so a sync never overwrites what an employee chose.
     workday_tags: list[PydanticObjectId] = []
@@ -44,6 +45,11 @@ class User(TenantDocument):
                 [("org_id", ASCENDING), ("external_id", ASCENDING)],
                 unique=True,
                 partialFilterExpression={"external_id": {"$type": "string"}},
+            ),
+            IndexModel(
+                [("org_id", ASCENDING), ("sso_subject", ASCENDING)],
+                unique=True,
+                partialFilterExpression={"sso_subject": {"$type": "string"}},
             ),
             IndexModel([("email", ASCENDING)]),  # bounce reports name only the address
             IndexModel([("org_id", ASCENDING), ("workday_tags", ASCENDING)]),

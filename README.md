@@ -2,7 +2,7 @@
 
 Matches employees to company events using their Workday skills, interests and groups, then notifies them by email, in-app message and browser push.
 
-**Status:** Phase 6 of the [implementation plan](docs/PLAN.md). Publishing an event tells matching employees by email, in the app and by browser push. People who answer Going or Interested get reminders and hear about changes. At the event they check in with a QR code, a typed code or the online link; managers can also mark people by hand or import a list. Clicks in messages are counted, and **Analytics** shows how many people opened, answered and came, with a CSV download. A local AI model suggests tags for events and ranks each person's list; no employee data leaves your servers. The Workday sync has only been tested against the mock server, and bounce reports only with messages made by our own tests.
+**Status:** all phases of the [implementation plan](docs/PLAN.md) are built, except the check against a real Workday tenant. Publishing an event tells matching employees by email, in the app and by browser push. People who answer Going or Interested get reminders and hear about changes. At the event they check in with a QR code, a typed code or the online link; managers can also mark people by hand or import a list. Clicks in messages are counted, and **Analytics** shows how many people opened, answered and came, with a CSV download. A local AI model suggests tags for events and ranks each person's list; no employee data leaves your servers. Organizations can use their own single sign-on. The Workday sync has only been tested against the mock server, single sign-on against a fake provider, and bounce reports only with messages made by our own tests.
 
 ## Run everything
 
@@ -28,7 +28,7 @@ Then create an event with the tag `Python` and publish it. The emails arrive in 
 
 Use `localhost` instead of `mock-workday` when you run the API outside Docker. To connect a real tenant, see [docs/workday-setup.md](docs/workday-setup.md).
 
-Outside development, set `ENVIRONMENT=production`, `APP_URL` to the public HTTPS address (browsers allow push only over HTTPS), and the keys printed by `python -m app.cli generate-keys`. Then create the first administrator with `python -m app.cli create-platform-admin`.
+To run it for real, follow [docs/operations.md](docs/operations.md). What has and has not been checked for security is in [docs/security.md](docs/security.md).
 
 | Service | Address |
 |---|---|

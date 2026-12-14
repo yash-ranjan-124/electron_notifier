@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 
-import { request } from "../shared/api";
+import { download, request } from "../shared/api";
 import { useMe } from "../shared/session";
 import type { Person, PersonPage, Role } from "../shared/types";
 import { Button, ErrorNote, Field, Pager, inputClass } from "../shared/ui";
@@ -36,6 +36,14 @@ export function EmployeesPage() {
     onSettled: () => client.invalidateQueries({ queryKey: ["users"] }),
   });
 
+  const erase = useMutation({
+    mutationFn: (id: string) => request("DELETE", `/users/${id}`),
+    onSettled: () => client.invalidateQueries({ queryKey: ["users"] }),
+  });
+  const exportData = useMutation({
+    mutationFn: (id: string) => download(`/users/${id}/export`),
+  });
+
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold">Employees</h1>
@@ -58,7 +66,7 @@ export function EmployeesPage() {
           Search
         </Button>
       </form>
-      <ErrorNote error={update.error ?? people.error} />
+      <ErrorNote error={update.error ?? erase.error ?? exportData.error ?? people.error} />
       {people.data && <p className="text-sm text-slate-600">{people.data.total} people</p>}
       {people.data && people.data.items.length > 0 && (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
@@ -80,7 +88,9 @@ export function EmployeesPage() {
                   key={person.id}
                   person={person}
                   locked={person.id === me.data?.id || person.role === "platform_admin"}
-                  busy={update.isPending}
+                  busy={update.isPending || erase.isPending}
+                  onExport={() => exportData.mutate(person.id)}
+                  onErase={() => erase.mutate(person.id)}
                   onChange={(changes) =>
                     update.mutate({
                       id: person.id,
@@ -112,11 +122,15 @@ function PersonRow({
   locked,
   busy,
   onChange,
+  onExport,
+  onErase,
 }: {
   person: Person;
   locked: boolean;
   busy: boolean;
   onChange: (changes: { role?: Role; active?: boolean }) => void;
+  onExport: () => void;
+  onErase: () => void;
 }) {
   return (
     <tr className={`align-top ${person.active ? "" : "text-slate-500"}`}>
@@ -164,6 +178,30 @@ function PersonRow({
             {person.active ? "Deactivate" : "Activate"}
           </Button>
         )}
+        <div className="mt-2 flex gap-3 text-xs">
+          <button
+            type="button"
+            className="text-indigo-700 underline"
+            aria-label={`Download the data of ${person.name}`}
+            onClick={onExport}
+          >
+            Data
+          </button>
+          {person.can_delete && !locked && (
+            <button
+              type="button"
+              className="text-red-700 underline"
+              aria-label={`Delete ${person.name}`}
+              disabled={busy}
+              onClick={() => {
+                const question = `Delete ${person.name} and everything they did? This cannot be undone.`;
+                if (window.confirm(question)) onErase();
+              }}
+            >
+              Delete
+            </button>
+          )}
+        </div>
       </td>
     </tr>
   );

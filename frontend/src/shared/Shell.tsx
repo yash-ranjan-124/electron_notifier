@@ -26,7 +26,7 @@ function SignOut() {
 }
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
-  isActive ? "font-semibold text-indigo-700" : "text-slate-600 hover:text-slate-900";
+  `whitespace-nowrap ${isActive ? "font-semibold text-indigo-700" : "text-slate-600 hover:text-slate-900"}`;
 
 export function Shell({
   me,

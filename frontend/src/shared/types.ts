@@ -9,6 +9,15 @@ export type Organization = {
   timezone: string;
   default_reminder_minutes: number[];
   weekly_announcements: number;
+  retention_months: number;
+};
+
+export type SsoSettings = {
+  configured: boolean;
+  issuer: string;
+  client_id: string;
+  required: boolean;
+  redirect_uri: string;
 };
 
 export type Person = {
@@ -21,6 +30,7 @@ export type Person = {
   location: string | null;
   job_title: string | null;
   from_workday: boolean;
+  can_delete: boolean;
   tags: { kind: TagKind; name: string }[];
 };
 

@@ -3,6 +3,8 @@ dist
 coverage
 *.tsbuildinfo
 .env
+.env.production
+backups/
 .DS_Store
 .vscode
 .venv

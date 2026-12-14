@@ -7,7 +7,8 @@ from app.core.resources import Resources
 from app.core.security import hash_token, new_token
 from app.models.base import utcnow
 from app.models.organization import Organization
-from app.models.user import EmailToken, Session, TokenPurpose, User
+from app.models.sso import SsoConnection
+from app.models.user import ADMINS, EmailToken, Session, TokenPurpose, User
 
 # Two tabs can refresh at once with the same token. Reuse within this time is not theft.
 ROTATION_GRACE = timedelta(seconds=10)
@@ -27,6 +28,14 @@ async def find_user(org_slug: str, email: str) -> User | None:
     if org is None:
         return None
     return await User.find_one({"org_id": org.oid, "email": normalize_email(email), "active": True})
+
+
+async def must_use_sso(user: User) -> bool:
+    """Administrators keep a password, to get back in if the provider is set up wrongly."""
+    if user.role in ADMINS:
+        return False
+    required = {"org_id": user.org_id, "required": True}
+    return await SsoConnection.find_one(required) is not None
 
 
 async def start_session(settings: Settings, user: User) -> tuple[Session, str]:

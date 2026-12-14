@@ -382,12 +382,19 @@ How it differs from section 7:
 - Clicks count only in a person's own list, because an audience preview could otherwise show managers who opened what.
 
 ### Phase 7: Production readiness
-- [ ] OIDC single sign-on per organization
-- [ ] Data export, deletion and retention settings
-- [ ] Structured logs, metrics, alerts for failed syncs and deliveries, backups
-- [ ] Load test: 10,000 employees, one publish
-- [ ] Security review
+- [x] OIDC single sign-on per organization
+- [x] Data export, deletion and retention settings
+- [x] Structured logs, metrics, alerts for failed syncs and deliveries, backups
+- [x] Load test: 10,000 employees, one publish
+- [x] Security review
 - [ ] Validate against a real Workday tenant before the first customer
+
+The last item needs a tenant, which we do not have. Do it before the first customer.
+
+- Single sign-on has been tried only with a fake provider, not with Entra ID, Okta or Google.
+- The load test and its results are in [operations.md](operations.md); the review is in [security.md](security.md). The review was our own, not an independent one.
+- Deleting a whole organization and exporting one are commands, not screens.
+- The production images and compose file have not been run. The same nginx configuration was tried with nginx outside Docker.
 
 ### Data migration
 If the old database matters, a one-off script can import categories and events (`venu` → `venue`). Old users are not imported, because their passwords are plain text. Any existing desktop client using the `join` and `new_event` socket messages will stop working.

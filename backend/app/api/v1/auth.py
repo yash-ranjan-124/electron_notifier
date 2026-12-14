@@ -81,24 +81,29 @@ def _set_cookies(
         )
 
 
-async def _sign_in(response: Response, resources: Resources, user: User) -> None:
+async def sign_in_response(response: Response, resources: Resources, user: User) -> None:
     session, token = await auth.start_session(resources.settings, user)
     _set_cookies(response, resources.settings, session, token)
+
+
+def client_ip(request: Request) -> str:
+    """Behind a proxy this needs FORWARDED_ALLOW_IPS; see docs/operations.md."""
+    return request.client.host if request.client else "unknown"
 
 
 async def _limit_attempts(
     request: Request, resources: Resources, action: str, body: AccountRequest
 ) -> None:
-    ip = request.client.host if request.client else "unknown"
     account = f"{body.organization.strip().lower()}:{auth.normalize_email(body.email)}"
-    await limit(resources.redis, f"{action}:ip:{ip}", 100)
+    per_ip = resources.settings.sign_in_limit_per_ip
+    await limit(resources.redis, f"{action}:ip:{client_ip(request)}", per_ip)
     await limit(resources.redis, f"{action}:account:{account}", 10)
 
 
 async def _email_link(resources: Resources, body: AccountRequest, purpose: TokenPurpose) -> None:
     try:
         user = await auth.find_user(body.organization, body.email)
-        if user is not None:
+        if user is not None and not await auth.must_use_sso(user):
             await auth.send_link(resources, user, purpose)
     except Exception:
         logger.exception("Could not send a %s link", purpose)
@@ -115,7 +120,15 @@ async def login(
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED, "Organization, email or password is incorrect"
         )
-    await _sign_in(response, resources, user)
+    await _refuse_if_sso_only(user)
+    await sign_in_response(response, resources, user)
+
+
+async def _refuse_if_sso_only(user: User) -> None:
+    if await auth.must_use_sso(user):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Your organization signs in with single sign-on"
+        )
 
 
 # The two link endpoints always answer the same way and look the account up after
@@ -142,12 +155,13 @@ async def _use_link(token: str, purpose: TokenPurpose) -> User:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "This link has expired or was already used"
         )
+    await _refuse_if_sso_only(user)
     return user
 
 
 @router.post("/verify", status_code=status.HTTP_204_NO_CONTENT)
 async def verify(body: TokenRequest, response: Response, resources: ResourcesDep) -> None:
-    await _sign_in(response, resources, await _use_link(body.token, TokenPurpose.SIGN_IN))
+    await sign_in_response(response, resources, await _use_link(body.token, TokenPurpose.SIGN_IN))
 
 
 @router.post("/set-password", status_code=status.HTTP_204_NO_CONTENT)
@@ -158,7 +172,7 @@ async def set_password(
     password_hash = await hash_password(body.password)
     await User.find_one({"_id": user.oid}).update({"$set": {"password_hash": password_hash}})
     await auth.revoke_access(user)
-    await _sign_in(response, resources, user)
+    await sign_in_response(response, resources, user)
 
 
 @router.post("/refresh", status_code=status.HTTP_204_NO_CONTENT)

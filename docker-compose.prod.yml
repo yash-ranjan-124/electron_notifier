@@ -1,0 +1,77 @@
+# Production, on one server. Settings come from .env.production; see docs/operations.md.
+#
+#   docker compose --env-file .env.production -f docker-compose.prod.yml up --build --detach
+#
+# Only the web server is reachable from outside, on 127.0.0.1:8080, for your HTTPS proxy.
+x-backend: &backend
+  build: ./backend
+  restart: unless-stopped
+  env_file: .env.production
+  environment:
+    ENVIRONMENT: production
+    LOG_FORMAT: json
+    MONGO_URL: ${MONGO_URL:-mongodb://mongo:27017/?replicaSet=rs0}
+    REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+  depends_on:
+    mongo: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+services:
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    networks: [data]
+    volumes: ["mongo-data:/data/db"]
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { rs.status() } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}) }; if (!db.hello().isWritablePrimary) quit(1)"
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      retries: 10
+
+  api:
+    <<: *backend
+    networks: [data, web]
+    environment:
+      ENVIRONMENT: production
+      LOG_FORMAT: json
+      MONGO_URL: ${MONGO_URL:-mongodb://mongo:27017/?replicaSet=rs0}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      # Safe only because nothing but the web server can reach the API.
+      FORWARDED_ALLOW_IPS: "*"
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.worker"]
+    networks: [data, web]
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:8080"]
+    networks: [web]
+    depends_on: [api]
+
+networks:
+  data:
+    internal: true # the database and Redis have no way in or out
+  web:
+
+volumes:
+  mongo-data:

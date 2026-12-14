@@ -66,3 +66,10 @@ export async function request<T = void>(method: string, path: string, body?: unk
   if (!response.ok) throw new ApiError(response.status, errorMessage(data, response.status));
   return data as T;
 }
+
+/** Saves a file the server offers. */
+export async function download(path: string): Promise<void> {
+  // Renews an expired sign-in first: a plain download cannot do that itself.
+  await request("GET", "/auth/me");
+  window.location.assign(`/api/v1${path}`);
+}

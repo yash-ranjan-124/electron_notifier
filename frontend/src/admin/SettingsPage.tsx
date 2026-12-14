@@ -5,6 +5,7 @@ import { request } from "../shared/api";
 import { Reminders } from "../shared/Reminders";
 import type { Organization } from "../shared/types";
 import { Button, ErrorNote, Field, TimezoneSelect, inputClass } from "../shared/ui";
+import { SingleSignOn } from "./SingleSignOn";
 
 export function SettingsPage() {
   const org = useQuery({
@@ -13,7 +14,12 @@ export function SettingsPage() {
   });
   if (org.error) return <ErrorNote error={org.error} />;
   if (!org.data) return <p>Loading settings…</p>;
-  return <SettingsForm org={org.data} />;
+  return (
+    <div className="max-w-xl space-y-10">
+      <SettingsForm org={org.data} />
+      <SingleSignOn />
+    </div>
+  );
 }
 
 function SettingsForm({ org }: { org: Organization }) {
@@ -22,6 +28,7 @@ function SettingsForm({ org }: { org: Organization }) {
   const [timezone, setTimezone] = useState(org.timezone);
   const [reminders, setReminders] = useState(org.default_reminder_minutes);
   const [weekly, setWeekly] = useState(org.weekly_announcements);
+  const [retention, setRetention] = useState(org.retention_months);
   const save = useMutation({
     mutationFn: () =>
       request<Organization>("PUT", "/org", {
@@ -29,6 +36,7 @@ function SettingsForm({ org }: { org: Organization }) {
         timezone,
         default_reminder_minutes: reminders,
         weekly_announcements: weekly,
+        retention_months: retention,
       }),
     onSuccess: (saved) => {
       client.setQueryData(["org"], saved);
@@ -38,7 +46,7 @@ function SettingsForm({ org }: { org: Organization }) {
 
   return (
     <form
-      className="max-w-xl space-y-5"
+      className="space-y-5"
       onSubmit={(event) => {
         event.preventDefault();
         save.mutate();
@@ -72,6 +80,20 @@ function SettingsForm({ org }: { org: Organization }) {
           max={100}
           value={weekly}
           onChange={(event) => setWeekly(Number(event.target.value))}
+          required
+        />
+      </Field>
+      <Field
+        label="Months of history to keep"
+        hint="Responses, attendance, messages and clicks are deleted this long after an event ends. Shortening it deletes older records within a day."
+      >
+        <input
+          className={inputClass}
+          type="number"
+          min={1}
+          max={120}
+          value={retention}
+          onChange={(event) => setRetention(Number(event.target.value))}
           required
         />
       </Field>

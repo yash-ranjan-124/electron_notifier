@@ -99,6 +99,7 @@ class Delivery(TenantDocument):
                     ("user_id", ASCENDING),
                 ]
             ),
+            IndexModel([("status", ASCENDING), ("finished_at", ASCENDING)]),  # for alerts
         ]
 
 

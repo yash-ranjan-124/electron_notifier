@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.http import RequestMiddleware
 from app.api.live import PATH as SOCKET_PATH
 from app.api.live import create_socket_app
 from app.api.v1 import (
@@ -14,7 +15,9 @@ from app.api.v1 import (
     events,
     health,
     me,
+    metrics,
     organizations,
+    sso,
     tags,
     timezones,
     tracking,
@@ -23,6 +26,7 @@ from app.api.v1 import (
     workday,
 )
 from app.core.config import Settings, get_settings
+from app.core.logs import setup_logging
 from app.core.resources import open_resources
 
 
@@ -36,7 +40,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.resources = resources
             yield
 
-    app = FastAPI(title="Event Notifier", lifespan=lifespan)
+    # The interactive API pages help while developing and only help attackers afterwards.
+    docs = None if settings.is_production else "/docs"
+    app = FastAPI(
+        title="Event Notifier",
+        lifespan=lifespan,
+        docs_url=docs,
+        redoc_url=None,
+        openapi_url=None if settings.is_production else "/openapi.json",
+    )
+    app.add_middleware(RequestMiddleware, secure=settings.is_production)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -50,6 +63,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         health,
         auth,
         organizations,
+        sso,
         timezones,
         users,
         tags,
@@ -59,6 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         attendance,
         analytics,
         me,
+        metrics,
         tracking,
         unsubscribe,
     )
@@ -69,4 +84,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
+setup_logging(get_settings().log_format)
 app = create_app()

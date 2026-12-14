@@ -3,6 +3,7 @@ from typing import Annotated, Any, Literal
 
 from beanie import PydanticObjectId
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr
 from pymongo.errors import DuplicateKeyError
 
@@ -12,6 +13,7 @@ from app.core.tenancy import Tenant
 from app.models.tag import Tag, TagKind
 from app.models.user import Role, TokenPurpose, User
 from app.services.auth import normalize_email, revoke_access, send_link
+from app.services.privacy import erase_person, export_person, may_erase
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -45,6 +47,7 @@ class UserOut(BaseModel):
     location: str | None
     job_title: str | None
     from_workday: bool
+    can_delete: bool
     tags: list[UserTag]
 
 
@@ -71,6 +74,7 @@ async def _out(tenant: Tenant, users: list[User]) -> list[UserOut]:
                 location=user.location,
                 job_title=user.job_title,
                 from_workday=user.external_id is not None,
+                can_delete=may_erase(user) is None,
                 tags=sorted(own, key=lambda tag: (tag.kind, tag.name.casefold())),
             )
         )
@@ -124,3 +128,23 @@ async def update(user_id: PydanticObjectId, body: UserUpdate, tenant: AdminDep) 
         await revoke_access(user)
     await tenant.audit("user.update", user.oid)
     return (await _out(tenant, [await tenant.get(User, user_id)]))[0]
+
+
+@router.get("/{user_id}/export")
+async def export(user_id: PydanticObjectId, tenant: AdminDep) -> JSONResponse:
+    """A copy of one person's data, for an access request."""
+    user = await tenant.get(User, user_id)
+    await tenant.audit("user.export", user.oid)
+    return JSONResponse(
+        await export_person(user),
+        headers={"Content-Disposition": f'attachment; filename="person-{user.oid}.json"'},
+    )
+
+
+@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def erase(user_id: PydanticObjectId, tenant: AdminDep) -> None:
+    user = await tenant.get(User, user_id)
+    if reason := may_erase(user):
+        raise HTTPException(status.HTTP_409_CONFLICT, reason)
+    await erase_person(user)
+    await tenant.audit("user.delete", user.oid)

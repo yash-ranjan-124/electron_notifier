@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
-import { request } from "../shared/api";
+import { download, request } from "../shared/api";
 import { readPushState, turnPushOff, turnPushOn } from "../shared/push";
 import type { Preferences, Profile, ProfileTag, Topic } from "../shared/types";
 import { Button, ErrorNote, Field, inputClass } from "../shared/ui";
@@ -34,6 +34,7 @@ export function PreferencesPage() {
       <Interests profile={profile.data} />
       <MessageSettings profile={profile.data} saved={preferences.data} />
       <BrowserPush />
+      <YourData />
     </div>
   );
 }
@@ -278,6 +279,22 @@ function BrowserPush() {
           {state.data === "on" ? "Turn push off" : "Enable push"}
         </Button>
       )}
+    </Section>
+  );
+}
+
+function YourData() {
+  const save = useMutation({ mutationFn: () => download("/me/export") });
+  return (
+    <Section title="Your data">
+      <p className="text-sm text-slate-600">
+        A file with your profile, answers, attendance and messages. To have your account deleted,
+        ask your administrator.
+      </p>
+      <ErrorNote error={save.error} />
+      <Button look="secondary" disabled={save.isPending} onClick={() => save.mutate()}>
+        Download my data
+      </Button>
     </Section>
   );
 }

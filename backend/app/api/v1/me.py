@@ -5,6 +5,7 @@ from typing import Annotated, Literal, Self
 
 from beanie import PydanticObjectId
 from fastapi import APIRouter, HTTPException, Query, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 from pymongo import DESCENDING
 
@@ -38,6 +39,7 @@ from app.services import attendance
 from app.services.audience import load_preferences
 from app.services.engagement import record_click
 from app.services.messages import write_message
+from app.services.privacy import export_person
 from app.services.responses import respond, visible_event
 from app.services.tags import TagIndex
 
@@ -465,3 +467,13 @@ async def subscribe(body: SubscriptionIn, tenant: TenantDep, resources: Resource
 async def unsubscribe(body: EndpointIn, tenant: TenantDep) -> None:
     mine = {"user_id": tenant.user.oid, "endpoint": body.endpoint}
     await tenant.find(PushSubscription, mine).delete()
+
+
+@router.get("/export")
+async def export(tenant: TenantDep, resources: ResourcesDep) -> JSONResponse:
+    """A copy of everything we hold about the person signed in."""
+    await limit(resources.redis, f"export:{tenant.user.oid}", 10)
+    return JSONResponse(
+        await export_person(tenant.user),
+        headers={"Content-Disposition": 'attachment; filename="my-data.json"'},
+    )

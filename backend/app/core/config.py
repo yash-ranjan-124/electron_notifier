@@ -52,6 +52,15 @@ class Settings(BaseSettings):
     ollama_embed_model: str = "nomic-embed-text"
     ollama_chat_model: str = "qwen3:4b"
 
+    # Single sign-on providers on these hosts may use plain http outside production.
+    oidc_dev_hosts: list[str] = ["localhost", "127.0.0.1"]
+
+    # Sign-in attempts from one address in 15 minutes. A whole office can share one address.
+    sign_in_limit_per_ip: int = 300
+    log_format: Literal["text", "json"] = "text"
+    # Lets a monitoring system read /api/v1/metrics. Empty switches it off.
+    metrics_token: SecretStr = SecretStr("")
+
     access_token_minutes: int = 15
     session_days: int = 14
 
